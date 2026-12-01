@@ -2,7 +2,7 @@
 // saem em centavos; meses chegam YYYY-MM e saem como dia 1º.
 import { z } from 'zod'
 import { todayISO } from './dates'
-import { normalizeSvg } from './svg'
+import { normalizeSvg } from '@/app/lib/svg'
 
 const MAX = 20_000_000
 
@@ -132,6 +132,10 @@ export const billSchema = z.object({
   amount,
   dueDate: date,
   party: optionalText(),
+  // Quantos meses, contando este. Só vale para o que ainda não é recorrente.
+  repeat: z.number().int().min(1).max(60, 'No máximo 60 meses.').default(1),
+  // Ao editar uma conta recorrente: só ela ou também as próximas em aberto.
+  scope: z.enum(['uma', 'proximas']).default('uma'),
   ...tagging,
 })
 

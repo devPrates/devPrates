@@ -21,7 +21,7 @@ export default async function FinancePlaceholder({ params }: { params: Params })
   const item = itemOf((await params).rest)
   if (!item) notFound()
   return (
-    <div className="mx-auto grid max-w-5xl gap-6">
+    <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-6">
       <PageHeader title={item.title} />
       <UnderConstruction title={item.title} />
     </div>

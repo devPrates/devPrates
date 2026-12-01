@@ -34,12 +34,13 @@ export type BillInitial = {
   dueDate: ISODate
   party?: string
   tagIds: string[]
+  recurrenceId?: string
   settled: boolean
 }
 
 export type RowAction = {
   kind: 'conta' | 'categoria' | 'tag' | 'avista' | 'transferencia' | 'pagar' | 'receber' | 'compra' | 'emprestimo' | 'fatura'
-  op: 'excluir' | 'arquivar' | 'reativar' | 'desfazer'
+  op: 'excluir' | 'excluir-serie' | 'arquivar' | 'reativar' | 'desfazer'
   id: string
 }
 

@@ -80,11 +80,11 @@ export async function loadFinance(db: Executor): Promise<FinanceData> {
     })),
     payables: payables.map((p) => ({
       id: p.id, description: p.description, categoryId: p.categoryId, amount: reais(p.amountCents),
-      dueDate: p.dueDate, supplier: opt(p.supplier), settlement: settlementOf(p), tagIds: tagsOfPayable(p.id),
+      dueDate: p.dueDate, supplier: opt(p.supplier), recurrenceId: opt(p.recurrenceId), settlement: settlementOf(p), tagIds: tagsOfPayable(p.id),
     })),
     receivables: receivables.map((r) => ({
       id: r.id, description: r.description, categoryId: r.categoryId, amount: reais(r.amountCents),
-      dueDate: r.dueDate, customer: opt(r.customer), settlement: settlementOf(r), tagIds: tagsOfReceivable(r.id),
+      dueDate: r.dueDate, customer: opt(r.customer), recurrenceId: opt(r.recurrenceId), settlement: settlementOf(r), tagIds: tagsOfReceivable(r.id),
     })),
     purchases: purchases.map((p) => ({
       id: p.id, description: p.description, kind: p.kind, creditAccountId: p.creditAccountId,

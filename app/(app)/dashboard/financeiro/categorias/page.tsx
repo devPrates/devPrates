@@ -37,7 +37,7 @@ export default async function CategoriesPage() {
   const spent = new Map(f.expensesByCategory(month).map((e) => [e.category.id, e.amount]))
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-8">
+    <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-8">
       <PageHeader
         title="Categorias"
         description="É a categoria que diz se um valor é despesa, receita ou só movimentação de dinheiro."

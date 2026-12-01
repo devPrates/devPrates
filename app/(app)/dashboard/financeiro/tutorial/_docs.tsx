@@ -293,7 +293,7 @@ export const DOCS: DocPage[] = [
       F.description(),
       F.amount(),
       { name: 'accountId', type: 'Account', required: true, description: 'Conta bancária onde o dinheiro caiu.' },
-      F.category('Categoria de receita (Projetos, Outras receitas…).'),
+      F.category('Categoria de receita (Projetos, Salário, Rendimentos…).'),
       F.tags(),
       { name: 'direction', type: "'entrada'", required: true, description: 'Preenchido pelo botão Nova entrada.' },
     ],
@@ -310,7 +310,7 @@ export const DOCS: DocPage[] = [
   "description": "Venda de monitor usado",
   "amount": 350,
   "accountId": "nubank",
-  "categoryId": "outras-receitas",
+  "categoryId": "projetos",
   "direction": "entrada"
 }`,
       },
@@ -348,7 +348,7 @@ export const DOCS: DocPage[] = [
       <>Passou do vencimento sem baixa: vira <Code>vencida</Code>.</>,
       <>Para pagar, veja <DocLink slug="baixa-conta-a-pagar">Baixa de conta a pagar</DocLink>.</>,
     ],
-    notes: [{ tone: 'info', text: 'Lance assim que a conta chegar, mesmo que vença daqui a semanas. Contas fixas (aluguel, internet) vão ter lançamento recorrente.' }],
+    notes: [{ tone: 'info', text: 'Lance assim que a conta chegar, mesmo que vença daqui a semanas. Conta fixa (aluguel, internet)? Marque "Repetir todo mês".' }],
     examples: [
       {
         title: 'Registro',

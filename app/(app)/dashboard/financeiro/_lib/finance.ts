@@ -192,7 +192,7 @@ export function createLedger(data: FinanceData) {
       paidAt: p.settlement?.date,
       paidAmount: p.settlement?.amount,
       categoryId: p.categoryId,
-      origin: { kind: 'avulsa', supplier: p.supplier },
+      origin: { kind: 'avulsa', supplier: p.supplier, recurring: !!p.recurrenceId },
     }))
     const faturas = invoices.map((inv): PayableRow => ({
       id: inv.id,
@@ -316,17 +316,18 @@ export function createLedger(data: FinanceData) {
 
   const movements = buildMovements()
 
-  const balanceOf = (accountId: string) =>
+  // Saldo até hoje ou, com asOf, até o fim daquele dia (meses anteriores).
+  const balanceOf = (accountId: string, asOf?: ISODate) =>
     round2(
       movements
-        .filter((mv) => mv.accountId === accountId)
+        .filter((mv) => mv.accountId === accountId && (!asOf || mv.date <= asOf))
         .reduce(
           (sum, mv) => sum + (mv.direction === 'entrada' ? mv.amount : -mv.amount),
           accountOf(accountId)?.openingBalance ?? 0,
         ),
     )
 
-  const totalBalance = () => sumBy(moneyAccounts, (a) => balanceOf(a.id))
+  const totalBalance = (asOf?: ISODate) => sumBy(moneyAccounts, (a) => balanceOf(a.id, asOf))
 
   // Limite usado = parcelas ainda não pagas (faturas abertas, vencidas e
   // futuras). Sem limite cadastrado, não há como saber o disponível.

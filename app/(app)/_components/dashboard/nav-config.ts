@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  AtSign,
   Banknote,
   BookOpen,
   Briefcase,
@@ -15,6 +16,7 @@ import {
   ExternalLink,
   FileSignature,
   Files,
+  FileUser,
   FolderKanban,
   GraduationCap,
   HandCoins,
@@ -109,6 +111,8 @@ const RAW_MODULES: RawModule[] = [
           s('experiencias', 'Experiências', Workflow),
           s('tecnologias', 'Tecnologias', Cpu),
           s('cursos', 'Cursos', GraduationCap),
+          s('curriculo', 'Currículo', FileUser),
+          s('redes-sociais', 'Redes sociais', AtSign),
         ],
       },
       {

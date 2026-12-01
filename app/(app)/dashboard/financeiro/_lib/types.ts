@@ -114,6 +114,8 @@ export type Payable = {
   dueDate: ISODate
   settlement?: Settlement
   supplier?: string
+  // Série mensal a que pertence, se houver.
+  recurrenceId?: string
   tagIds: string[]
 }
 
@@ -125,6 +127,7 @@ export type Receivable = {
   dueDate: ISODate
   settlement?: Settlement
   customer?: string
+  recurrenceId?: string
   tagIds: string[]
 }
 
@@ -209,7 +212,7 @@ export type PayableRow = {
   paidAmount?: number
   categoryId?: string
   origin:
-    | { kind: 'avulsa'; supplier?: string }
+    | { kind: 'avulsa'; supplier?: string; recurring: boolean }
     | { kind: 'fatura'; accountId: string; month: string; paymentId?: string }
 }
 

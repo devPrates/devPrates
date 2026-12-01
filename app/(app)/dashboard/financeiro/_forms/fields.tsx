@@ -2,141 +2,35 @@
 
 // Peças dos formulários do financeiro. Cada formulário usa só as que precisa;
 // nada aqui sabe de regra de negócio.
-import { Check, Plus, X } from 'lucide-react'
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Check, Plus } from 'lucide-react'
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/app/lib/utils'
+import { Chip, inputCls, Row } from '../../../_components/forms'
 import { AccountLogo } from '../_components/account-logo'
 import { addDays, addMonths, currentMonth, todayISO } from '../_lib/dates'
 import { fullDate, money, monthLabel } from '../_lib/format'
 import { maskMoney, moneyText, parseMoney, pasteMoney, toggleSign } from '../_lib/money'
-import { normalizeSvg, svgDataUri } from '../_lib/svg'
+import { normalizeSvg, svgDataUri } from '@/app/lib/svg'
 import type { Account, Category, FinanceTag, ISODate } from '../_lib/types'
 
 // ---------- Valor ----------
 
 export { moneyText, parseMoney }
 
+// Peças genéricas, compartilhadas com o portfólio.
+export {
+  Checkbox,
+  ChoicePicker,
+  Dialog,
+  FormBody,
+  FormFooter,
+  FormHeader,
+  Label,
+  Row,
+  TextInput,
+} from '../../../_components/forms'
+
 export const isPositive = (n: number) => Number.isFinite(n) && n > 0
-
-// ---------- Estrutura ----------
-
-export function Dialog({
-  open,
-  onClose,
-  children,
-}: {
-  open: boolean
-  onClose: () => void
-  children: ReactNode
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    if (open && !el.open) el.showModal()
-    if (!open && el.open) el.close()
-  }, [open])
-  return (
-    <dialog
-      ref={ref}
-      onClose={onClose}
-      // Clique no fundo (fora da caixa) fecha.
-      onClick={(e) => e.target === ref.current && onClose()}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 p-0 text-zinc-100 shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-[2px]"
-    >
-      {open && children}
-    </dialog>
-  )
-}
-
-export function FormHeader({
-  title,
-  description,
-  docHref,
-  onClose,
-}: {
-  title: string
-  description: string
-  docHref?: string
-  onClose: () => void
-}) {
-  return (
-    <div className="flex items-start justify-between gap-4 border-b border-zinc-800 px-5 py-4">
-      <div>
-        <h2 className="font-semibold">{title}</h2>
-        <p className="mt-0.5 text-[13px] text-zinc-500">
-          {description}
-          {docHref && (
-            <>
-              {' '}
-              <a href={docHref} className="text-zinc-400 underline decoration-zinc-700 underline-offset-2 hover:text-zinc-200">
-                Como funciona
-              </a>
-            </>
-          )}
-        </p>
-      </div>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Fechar"
-        className="rounded-md p-1 text-zinc-500 transition-colors hover:bg-white/5 hover:text-zinc-200"
-      >
-        <X className="size-4" />
-      </button>
-    </div>
-  )
-}
-
-export function FormBody({ children }: { children: ReactNode }) {
-  return <div className="grid gap-5 px-5 py-5">{children}</div>
-}
-
-export function Label({ children, htmlFor, optional }: { children: ReactNode; htmlFor?: string; optional?: boolean }) {
-  return (
-    <label htmlFor={htmlFor} className="text-[13px] font-medium text-zinc-300">
-      {children}
-      {optional && <span className="ml-1 font-normal text-zinc-600">(opcional)</span>}
-    </label>
-  )
-}
-
-export function Row({ label, optional, htmlFor, hint, children }: {
-  label: string
-  optional?: boolean
-  htmlFor?: string
-  hint?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor={htmlFor} optional={optional}>
-        {label}
-      </Label>
-      {children}
-      {hint && <p className="text-xs text-zinc-500">{hint}</p>}
-    </div>
-  )
-}
-
-const inputCls =
-  'h-10 w-full rounded-md border border-zinc-800 bg-zinc-900 px-3 text-sm text-zinc-100 outline-none transition-colors placeholder:text-zinc-600 focus-visible:border-zinc-500 focus-visible:ring-2 focus-visible:ring-zinc-500/30'
-
-export function TextInput({
-  value,
-  onChange,
-  placeholder,
-  id,
-}: {
-  value: string
-  onChange: (v: string) => void
-  placeholder?: string
-  id?: string
-}) {
-  return (
-    <input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={inputCls} />
-  )
-}
 
 // Input de reais: digita só números e a pontuação entra sozinha (money.ts).
 function MaskedMoney({
@@ -318,55 +212,6 @@ export function MonthSelect({ value, onChange }: { value: string; onChange: (m: 
 }
 
 // ---------- Escolhas ----------
-
-function Chip({
-  active,
-  onClick,
-  children,
-  className,
-}: {
-  active: boolean
-  onClick: () => void
-  children: ReactNode
-  className?: string
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[13px] transition-colors',
-        active
-          ? 'border-zinc-500 bg-white/10 text-zinc-100'
-          : 'border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200',
-        className,
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-export function ChoicePicker<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: { id: T; name: string }[]
-  value: T
-  onChange: (id: T) => void
-}) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {options.map((o) => (
-        <Chip key={o.id} active={o.id === value} onClick={() => onChange(o.id)}>
-          {o.name}
-        </Chip>
-      ))}
-    </div>
-  )
-}
 
 export function AccountPicker({
   accounts,
@@ -579,28 +424,6 @@ export function TagPicker({
   )
 }
 
-export function Checkbox({
-  checked,
-  onChange,
-  children,
-}: {
-  checked: boolean
-  onChange: (v: boolean) => void
-  children: ReactNode
-}) {
-  return (
-    <label className="flex cursor-pointer items-start gap-2.5 text-[13px] text-zinc-300">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 size-4 accent-zinc-200"
-      />
-      <span>{children}</span>
-    </label>
-  )
-}
-
 // ---------- Logo ----------
 
 // undefined mantém a atual, null remove, texto troca.
@@ -693,45 +516,6 @@ export function Preview({ lines, title = 'O que vai acontecer' }: { lines: Previ
 
 export function Hint({ children }: { children: ReactNode }) {
   return <p className="rounded-md border-l-2 border-sky-600 bg-sky-950/20 px-3 py-2 text-xs text-sky-100/80">{children}</p>
-}
-
-export function FormFooter({
-  onCancel,
-  submitLabel,
-  disabled,
-  missing,
-  danger,
-}: {
-  onCancel: () => void
-  submitLabel: string
-  disabled: boolean
-  missing?: string
-  danger?: boolean
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 border-t border-zinc-800 px-5 py-3">
-      <span className="text-xs text-zinc-500">{disabled && missing ? `Falta: ${missing}` : ''}</span>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="h-9 rounded-md border border-zinc-800 px-3 text-sm text-zinc-300 transition-colors hover:bg-white/5"
-        >
-          Cancelar
-        </button>
-        <button
-          type="submit"
-          disabled={disabled}
-          className={cn(
-            'h-9 rounded-md px-4 text-sm font-medium transition-colors disabled:opacity-40',
-            danger ? 'bg-red-500 text-white hover:bg-red-400' : 'bg-zinc-100 text-zinc-900 hover:bg-white',
-          )}
-        >
-          {submitLabel}
-        </button>
-      </div>
-    </div>
-  )
 }
 
 // Tela depois de salvar um lançamento novo.

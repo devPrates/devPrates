@@ -50,7 +50,7 @@ export default async function PayablesPage({
     ofMonth.filter((p) => p.status === s).reduce((t, p) => t + p.amount, 0)
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6">
+    <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-6">
       <PageHeader
         title="Contas a pagar"
         description="Compromissos com vencimento: contas avulsas (aluguel, luz, boletos) e as faturas dos cartões e créditos. Pagar é só dar baixa; a despesa não é lançada de novo."
@@ -112,6 +112,9 @@ export default async function PayablesPage({
                     </Link>
                   ) : (
                     <Tag>Avulsa{p.origin.supplier ? ` · ${p.origin.supplier}` : ''}</Tag>
+                  )}
+                  {p.origin.kind === 'avulsa' && p.origin.recurring && (
+                    <Tag>Mensal</Tag>
                   )}
                 </span>
               </td>

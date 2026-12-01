@@ -89,7 +89,7 @@ export async function payInvoice(data: unknown) {
 // Ações sem formulário, do menu de cada linha.
 const rowSchema = z.object({
   kind: z.enum(['conta', 'categoria', 'tag', 'avista', 'transferencia', 'pagar', 'receber', 'compra', 'emprestimo', 'fatura']),
-  op: z.enum(['excluir', 'arquivar', 'reativar', 'desfazer']),
+  op: z.enum(['excluir', 'excluir-serie', 'arquivar', 'reativar', 'desfazer']),
   id: schemas.idSchema,
 })
 
@@ -119,6 +119,10 @@ export async function runRowAction(input: unknown) {
         return repo.deleteBill(tx, 'pagar', id)
       case 'receber:excluir':
         return repo.deleteBill(tx, 'receber', id)
+      case 'pagar:excluir-serie':
+        return repo.deleteBillSeries(tx, 'pagar', id)
+      case 'receber:excluir-serie':
+        return repo.deleteBillSeries(tx, 'receber', id)
       case 'pagar:desfazer':
         return repo.undoSettle(tx, 'pagar', id)
       case 'receber:desfazer':

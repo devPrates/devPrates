@@ -18,7 +18,7 @@ export default async function LoansPage() {
   const received = list.reduce((s, l) => s + l.loan.principal, 0)
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6">
+    <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-6">
       <PageHeader
         title="Empréstimos"
         description="Dinheiro extra e crédito pessoal (Mercado Pago, Shopee). O valor recebido entra na conta bancária, mas não é receita; as parcelas caem na fatura do cartão ou crédito e só os juros contam como despesa."

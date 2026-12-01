@@ -34,6 +34,10 @@ const SOURCE_LABEL: Record<MovementSource, string> = {
   transferencia: 'Transferência',
 }
 
+// Colunas fixas, iguais em todos os dias, para tudo alinhar na vertical.
+const ROW =
+  'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_11rem_6.5rem_7.5rem_auto]'
+
 const FILTERS = [
   { key: 'todas', label: 'Todas' },
   { key: 'entradas', label: 'Entradas' },
@@ -89,7 +93,7 @@ export default async function MovementsPage({
   for (const mv of list) byDay.set(mv.date, [...(byDay.get(mv.date) ?? []), mv])
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-6">
+    <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-6">
       <PageHeader
         title="Movimentações"
         description="O que de fato entrou e saiu das suas contas bancárias e da carteira: despesas à vista, contas pagas, recebimentos, empréstimos, faturas pagas e transferências entre contas bancárias."
@@ -171,55 +175,80 @@ export default async function MovementsPage({
       {byDay.size === 0 ? (
         <EmptyState>Nenhuma movimentação neste mês.</EmptyState>
       ) : (
-        Array.from(byDay.entries()).map(([day, items]) => (
-          <section key={day} className="grid gap-2">
-            <h2 className="text-xs font-medium text-zinc-500">{weekdayDate(day)}</h2>
-            <Card className="divide-y divide-zinc-800/70">
-              {items.map((mv) => (
-                <div key={mv.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 sm:flex-nowrap">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-zinc-200">{mv.description}</p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
-                      <CategoryLabel categoryId={mv.categoryId} />
-                      {mv.tagIds?.map((id) => (
-                        <TagChip key={id} tagId={id} href={href({ tag: id })} />
-                      ))}
-                      <span className="text-zinc-600">·</span>
-                      {mv.counterpartAccountId ? (
-                        <span className="text-zinc-500">
-                          <AccountName account={f.accountOf(mv.accountId)} />{' '}
-                          <span className="text-zinc-400">{mv.direction === 'saida' ? '→' : '←'}</span>{' '}
-                          <Link
-                            href={href({ conta: mv.counterpartAccountId })}
-                            className="text-zinc-300 underline-offset-2 hover:underline"
-                          >
-                            <AccountName account={f.accountOf(mv.counterpartAccountId)} />
-                          </Link>
-                        </span>
-                      ) : (
-                        <span className="text-zinc-500"><AccountName account={f.accountOf(mv.accountId)} /></span>
+        <div className="grid gap-5">
+          <div className={cn(ROW, 'hidden py-0 text-[11px] font-medium uppercase tracking-wide text-zinc-600 sm:grid')}>
+            <span>Descrição</span>
+            <span>Categoria</span>
+            <span>Banco</span>
+            <span>Origem</span>
+            <span className="text-right">Valor</span>
+            <span className="w-7" />
+          </div>
+          {Array.from(byDay.entries()).map(([day, items]) => (
+            <section key={day} className="grid gap-2">
+              <h2 className="text-xs font-medium text-zinc-500">{weekdayDate(day)}</h2>
+              <Card className="divide-y divide-zinc-800/70">
+                {items.map((mv) => {
+                  const from = f.accountOf(mv.accountId)
+                  const other = mv.counterpartAccountId ? f.accountOf(mv.counterpartAccountId) : undefined
+                  const bank = (
+                    <span className="grid min-w-0 gap-0.5 text-xs text-zinc-400">
+                      <AccountName account={from} />
+                      {other && (
+                        <Link
+                          href={href({ conta: other.id })}
+                          className="flex min-w-0 items-center gap-1 text-zinc-500 hover:text-zinc-200"
+                        >
+                          <span className="w-4 shrink-0 text-center">{mv.direction === 'saida' ? '→' : '←'}</span>
+                          <AccountName account={other} />
+                        </Link>
                       )}
-                    </p>
-                  </div>
-                  <Tag>{SOURCE_LABEL[mv.source]}</Tag>
-                  <span
-                    className={cn(
-                      'w-32 text-right text-sm font-medium tabular-nums',
-                      mv.source === 'transferencia'
-                        ? 'text-zinc-400'
-                        : mv.direction === 'entrada'
-                          ? 'text-emerald-400'
-                          : 'text-zinc-200',
-                    )}
-                  >
-                    {signedMoney(mv.amount, mv.direction)}
-                  </span>
-                  <RowMenu items={movementItems(f, mv)} label={mv.description} />
-                </div>
-              ))}
-            </Card>
-          </section>
-        ))
+                    </span>
+                  )
+                  return (
+                    <div key={mv.id} className={ROW}>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm text-zinc-200">{mv.description}</p>
+                        {/* No celular, categoria e banco ficam aqui embaixo. */}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:hidden">
+                          <CategoryLabel categoryId={mv.categoryId} />
+                          {bank}
+                        </div>
+                        {!!mv.tagIds?.length && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {mv.tagIds.map((id) => (
+                              <TagChip key={id} tagId={id} href={href({ tag: id })} />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <span className="hidden min-w-0 truncate text-xs sm:block">
+                        <CategoryLabel categoryId={mv.categoryId} />
+                      </span>
+                      <span className="hidden min-w-0 sm:block">{bank}</span>
+                      <span className="hidden sm:block">
+                        <Tag>{SOURCE_LABEL[mv.source]}</Tag>
+                      </span>
+                      <span
+                        className={cn(
+                          'text-right text-sm font-medium tabular-nums',
+                          mv.source === 'transferencia'
+                            ? 'text-zinc-400'
+                            : mv.direction === 'entrada'
+                              ? 'text-emerald-400'
+                              : 'text-zinc-200',
+                        )}
+                      >
+                        {signedMoney(mv.amount, mv.direction)}
+                      </span>
+                      <RowMenu items={movementItems(f, mv)} label={mv.description} />
+                    </div>
+                  )
+                })}
+              </Card>
+            </section>
+          ))}
+        </div>
       )}
     </div>
   )

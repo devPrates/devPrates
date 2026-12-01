@@ -29,6 +29,13 @@
       "when": 1795639978888,
       "tag": "0003_account_logo",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795643501503,
+      "tag": "0004_bill_recurrence",
+      "breakpoints": true
     }
   ]
 }

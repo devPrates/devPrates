@@ -28,7 +28,7 @@ export default async function AccountsPage() {
   const archived = f.data.accounts.filter((a) => a.archived)
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-8">
+    <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-8">
       <PageHeader
         title="Contas bancárias e cartões"
         description="Onde o dinheiro está (bancos e carteira) e de onde vem o crédito (cartões, Mercado Pago, Shopee). Cartão e crédito não têm saldo: têm limite e fatura."

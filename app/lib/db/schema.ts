@@ -92,6 +92,9 @@ const settlementRule = (t: {
 }): SQL =>
   sql`num_nonnulls(${t.settledAt}, ${t.settledAccountId}, ${t.settledAmountCents}) in (0, 3)`
 
+// Contas criadas juntas por "Repetir todo mês" têm o mesmo id de recorrência.
+const recurrence = () => uuid('recurrence_id')
+
 // Parcelamento. `firstInstallment` é a primeira parcela registrada aqui (4 em
 // uma compra que entrou no sistema na 4/10) e `firstInvoiceMonth` é o mês de
 // vencimento da fatura dela. Fica gravado: mudar o fechamento do cartão não
@@ -236,6 +239,7 @@ export const payables = finance.table(
     amountCents: integer('amount_cents').notNull(),
     dueDate: date('due_date').notNull(),
     supplier: text('supplier'),
+    recurrenceId: recurrence(),
     ...settlement(),
     ...timestamps(),
   },
@@ -244,6 +248,7 @@ export const payables = finance.table(
     check('payables_amount_positive', positive(t.amountCents)),
     check('payables_settlement_complete', settlementRule(t)),
     check('payables_settled_amount_positive', positive(t.settledAmountCents)),
+    index('payables_recurrence_idx').on(t.recurrenceId),
     index('payables_due_date_idx').on(t.dueDate),
     index('payables_settled_at_idx').on(t.settledAt),
     index('payables_category_idx').on(t.categoryId),
@@ -260,6 +265,7 @@ export const receivables = finance.table(
     amountCents: integer('amount_cents').notNull(),
     dueDate: date('due_date').notNull(),
     customer: text('customer'),
+    recurrenceId: recurrence(),
     ...settlement(),
     ...timestamps(),
   },
@@ -271,6 +277,7 @@ export const receivables = finance.table(
       'receivables_settled_amount_positive',
       positive(t.settledAmountCents),
     ),
+    index('receivables_recurrence_idx').on(t.recurrenceId),
     index('receivables_due_date_idx').on(t.dueDate),
     index('receivables_settled_at_idx').on(t.settledAt),
     index('receivables_category_idx').on(t.categoryId),

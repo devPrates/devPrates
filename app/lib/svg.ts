@@ -1,6 +1,7 @@
-// Prepara o SVG colado no cadastro de bancos. Roda no formulário (prévia) e de
-// novo no servidor. A logo só é exibida por <img>, que não executa script nem
-// busca nada de fora; a recusa abaixo é uma segunda barreira.
+// Prepara um SVG colado num formulário (logo de banco, ícone de tecnologia ou
+// rede social). Roda no formulário (prévia) e de novo no servidor. O SVG só é
+// exibido por <img>, que não executa script nem busca nada de fora; a recusa
+// abaixo é uma segunda barreira.
 export const MAX_SVG = 50_000
 
 export type SvgResult = { ok: true; svg: string } | { ok: false; error: string }

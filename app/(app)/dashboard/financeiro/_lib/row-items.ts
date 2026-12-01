@@ -51,11 +51,21 @@ export const tagItems = (t: FinanceTag): RowItem[] => [
 
 function billItems(kind: 'pagar' | 'receber', bill: Payable | Receivable): RowItem[] {
   const party = 'supplier' in bill ? bill.supplier : 'customer' in bill ? bill.customer : undefined
-  const { id, description, categoryId, amount, dueDate, tagIds, settlement } = bill
+  const { id, description, categoryId, amount, dueDate, tagIds, settlement, recurrenceId } = bill
   const edit: RowItem = {
     label: 'Editar',
-    request: { type: kind, initial: { id, description, categoryId, amount, dueDate, party, tagIds, settled: !!settlement } },
+    request: { type: kind, initial: { id, description, categoryId, amount, dueDate, party, tagIds, recurrenceId, settled: !!settlement } },
   }
+  if (!settlement && recurrenceId)
+    return [
+      edit,
+      { ...remove(kind, id, description, 'Exclui só a deste mês. Não dá para desfazer.'), label: 'Excluir só esta' },
+      {
+        label: 'Excluir esta e as próximas',
+        danger: true,
+        request: ask(kind, 'excluir-serie', id, `Excluir "${description}" deste mês em diante?`, 'Exclui esta e as próximas em aberto. As já baixadas ficam. Não dá para desfazer.', 'Excluir todas', true),
+      },
+    ]
   if (!settlement) return [edit, remove(kind, id, description)]
   return [
     edit,

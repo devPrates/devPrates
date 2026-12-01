@@ -35,9 +35,9 @@ export function AccountLogo({
 export function AccountName({ account, size }: { account?: Account; size?: keyof typeof SIZE }) {
   if (!account) return null
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
       <AccountLogo account={account} size={size} />
-      {account.name}
+      <span className="truncate">{account.name}</span>
     </span>
   )
 }

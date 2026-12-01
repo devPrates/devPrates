@@ -46,7 +46,7 @@ export default async function InvoicesPage({
 
   if (!account)
     return (
-      <div className="mx-auto grid max-w-6xl gap-6">
+      <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-6">
         <PageHeader title="Faturas" description="Cada cartão ou crédito (Nubank, Mercado Pago, Shopee) tem uma fatura por mês." />
         <EmptyState>
           <p className="mb-4">Você ainda não cadastrou um cartão ou crédito.</p>
@@ -68,7 +68,7 @@ export default async function InvoicesPage({
     .slice(0, 6)
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6">
+    <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-6">
       <PageHeader
         title="Faturas"
         description="Cada cartão ou crédito (Nubank, Mercado Pago, Shopee) tem uma fatura por mês. A fatura é uma conta a pagar; aqui você vê o que a compõe, separando empréstimo de compra."

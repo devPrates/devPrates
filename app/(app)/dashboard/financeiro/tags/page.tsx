@@ -73,7 +73,7 @@ export default async function TagsPage({
       .map((t) => ({ tag: t, ...f.tagSummary(t.id, month) }))
       .sort((a, b) => Number(a.tag.archived) - Number(b.tag.archived))
     return (
-      <div className="mx-auto grid max-w-5xl gap-6">
+      <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-6">
         <PageHeader
           title="Tags"
           description="Marcadores livres, além da categoria. A categoria diz o que foi o gasto (Combustível); a tag diz para que ou com quem (Encontros). Um lançamento pode ter várias tags."
@@ -120,7 +120,7 @@ export default async function TagsPage({
   const spentCount = summary.entries.filter((e) => e.direction === 'saida').length
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-6">
+    <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-6">
       <Link href={href({ tag: undefined })} className="flex w-fit items-center gap-1 text-xs text-zinc-500 hover:text-zinc-300">
         <ArrowLeft className="size-3" /> Todas as tags
       </Link>

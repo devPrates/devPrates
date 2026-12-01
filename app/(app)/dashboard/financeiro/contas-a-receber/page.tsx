@@ -15,6 +15,7 @@ import {
   StatusBadge,
   Table,
   Tabs,
+  Tag,
   td,
   th,
 } from '../_components/ui'
@@ -49,7 +50,7 @@ export default async function ReceivablesPage({
     ofMonth.filter((r) => r.status === s).reduce((t, r) => t + r.amount, 0)
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6">
+    <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-6">
       <PageHeader
         title="Contas a receber"
         description="Entradas com data prevista: projetos, manutenções e outros valores que alguém vai te pagar. Receber é dar baixa, o que gera a movimentação de entrada."
@@ -98,7 +99,10 @@ export default async function ReceivablesPage({
               </td>
               <td className={td}>
                 <span className="block text-zinc-200">{r.description}</span>
-                {r.customer && <span className="text-xs text-zinc-500">{r.customer}</span>}
+                <span className="flex items-center gap-2 text-xs text-zinc-500">
+                  {r.customer}
+                  {r.recurrenceId && <Tag>Mensal</Tag>}
+                </span>
               </td>
               <td className={td}>
                 <CategoryLabel categoryId={r.categoryId} />

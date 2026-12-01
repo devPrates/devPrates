@@ -1,9 +1,11 @@
 // Gravações do financeiro. Recebem a transação já aberta e conferem o que o
 // banco não confere (tipo da conta, natureza da categoria, item arquivado,
 // fatura paga). Erros que o usuário pode resolver são FinanceError.
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
+import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm'
 import type { Tx } from '@/app/lib/db'
 import * as s from '@/app/lib/db/schema'
+import { addMonths, dayOfMonth } from './dates'
 import { createLedger, planMonths } from './finance'
 import { loadFinance } from './load'
 import type {
@@ -109,14 +111,30 @@ async function setTags(
 
 // ---------- Contas ----------
 
+async function accountInUse(tx: Tx, id: string) {
+  const rows = await Promise.all([
+    tx.select({ id: s.cashEntries.id }).from(s.cashEntries).where(eq(s.cashEntries.accountId, id)).limit(1),
+    tx.select({ id: s.transfers.id }).from(s.transfers).where(or(eq(s.transfers.fromAccountId, id), eq(s.transfers.toAccountId, id))).limit(1),
+    tx.select({ id: s.payables.id }).from(s.payables).where(eq(s.payables.settledAccountId, id)).limit(1),
+    tx.select({ id: s.receivables.id }).from(s.receivables).where(eq(s.receivables.settledAccountId, id)).limit(1),
+    tx.select({ id: s.creditPurchases.id }).from(s.creditPurchases).where(eq(s.creditPurchases.creditAccountId, id)).limit(1),
+    tx.select({ id: s.loans.id }).from(s.loans).where(or(eq(s.loans.creditAccountId, id), eq(s.loans.depositAccountId, id))).limit(1),
+    tx.select({ id: s.invoicePayments.id }).from(s.invoicePayments).where(or(eq(s.invoicePayments.creditAccountId, id), eq(s.invoicePayments.paidFromAccountId, id))).limit(1),
+  ])
+  return rows.some((r) => r.length > 0)
+}
+
 export async function saveAccount(tx: Tx, input: AccountInput, id?: string) {
   if (!id) {
     const [row] = await tx.insert(s.accounts).values(input).returning({ id: s.accounts.id })
     return row.id
   }
-  const [old] = await tx.select().from(s.accounts).where(eq(s.accounts.id, id))
+  const [old] = await tx.select().from(s.accounts).where(eq(s.accounts.id, id)).for('update')
   if (!old) throw new FinanceError(NOT_FOUND)
-  if (old.kind !== input.kind) throw new FinanceError('O tipo não pode mudar depois de cadastrado.')
+  // Corrente, carteira e poupança funcionam igual. Crédito não tem saldo, então
+  // a troca só vale antes do primeiro lançamento.
+  if ((old.kind === 'credito') !== (input.kind === 'credito') && (await accountInUse(tx, id)))
+    throw new FinanceError('Já há lançamentos neste cadastro, então não dá para trocar entre banco e crédito. Crie outro e arquive este.')
   await tx.update(s.accounts).set(input).where(eq(s.accounts.id, id))
   return id
 }
@@ -241,24 +259,100 @@ async function findBill(tx: Tx, kind: BillKind, id: string) {
   return row
 }
 
+type BillRow = {
+  description: string
+  categoryId: string
+  amountCents: number
+  dueDate: string
+  party: string | null
+  recurrenceId: string | null
+}
+
+// As duas tabelas só diferem no nome do fornecedor/cliente.
+const payableRow = ({ party, ...row }: Partial<BillRow>) => ({ ...row, ...(party !== undefined ? { supplier: party } : {}) })
+const receivableRow = ({ party, ...row }: Partial<BillRow>) => ({ ...row, ...(party !== undefined ? { customer: party } : {}) })
+
+async function insertBill(tx: Tx, kind: BillKind, row: BillRow) {
+  const { party, ...rest } = row
+  const [created] =
+    kind === 'pagar'
+      ? await tx.insert(s.payables).values({ ...rest, supplier: party }).returning({ id: s.payables.id })
+      : await tx.insert(s.receivables).values({ ...rest, customer: party }).returning({ id: s.receivables.id })
+  return created.id
+}
+
+async function updateBill(tx: Tx, kind: BillKind, id: string, row: Partial<BillRow>) {
+  if (!Object.keys(row).length) return
+  if (kind === 'pagar') await tx.update(s.payables).set(payableRow(row)).where(eq(s.payables.id, id))
+  else await tx.update(s.receivables).set(receivableRow(row)).where(eq(s.receivables.id, id))
+}
+
+// Próximas da mesma série, ainda em aberto.
+async function nextBills(tx: Tx, kind: BillKind, bill: { recurrenceId: string | null; dueDate: string }) {
+  if (!bill.recurrenceId) return []
+  const t = kind === 'pagar' ? s.payables : s.receivables
+  return tx
+    .select({ id: t.id, dueDate: t.dueDate })
+    .from(t)
+    .where(and(eq(t.recurrenceId, bill.recurrenceId), gt(t.dueDate, bill.dueDate), isNull(t.settledAt)))
+    .for('update')
+}
+
+async function billTags(tx: Tx, kind: BillKind, id: string) {
+  const rows =
+    kind === 'pagar'
+      ? await tx.select({ id: s.payableTags.tagId }).from(s.payableTags).where(eq(s.payableTags.payableId, id))
+      : await tx.select({ id: s.receivableTags.tagId }).from(s.receivableTags).where(eq(s.receivableTags.receivableId, id))
+  return rows.map((r) => r.id).sort()
+}
+
 export async function saveBill(tx: Tx, kind: BillKind, input: BillInput, id?: string) {
-  const { amount, party, tagIds, newTags, ...rest } = input
+  const { amount, tagIds, newTags, repeat, scope, ...rest } = input
   const old = id ? await findBill(tx, kind, id) : undefined
   if (old?.settledAt && old.amountCents !== amount)
     throw new FinanceError('O valor não pode mudar depois da baixa. Desfaça a baixa antes.')
+  if (old?.settledAt && scope === 'proximas') throw new FinanceError('Para mudar as próximas, edite uma que ainda esteja em aberto.')
+  if (old?.recurrenceId && repeat > 1) throw new FinanceError('Esta conta já é mensal.')
   await checkCategory(tx, rest.categoryId, kind === 'pagar' ? 'despesa' : 'receita', old?.categoryId)
+
   const values = { ...rest, amountCents: amount }
-  let rowId = id
-  if (kind === 'pagar') {
-    const row = { ...values, supplier: party }
-    if (rowId) await tx.update(s.payables).set(row).where(eq(s.payables.id, rowId))
-    else rowId = (await tx.insert(s.payables).values(row).returning({ id: s.payables.id }))[0].id
-    await setTags(tx, 'payable', rowId, { tagIds, newTags })
-  } else {
-    const row = { ...values, customer: party }
-    if (rowId) await tx.update(s.receivables).set(row).where(eq(s.receivables.id, rowId))
-    else rowId = (await tx.insert(s.receivables).values(row).returning({ id: s.receivables.id }))[0].id
-    await setTags(tx, 'receivable', rowId, { tagIds, newTags })
+  const tagKind = kind === 'pagar' ? 'payable' : 'receivable'
+  const recurrenceId = repeat > 1 ? randomUUID() : (old?.recurrenceId ?? null)
+  const oldTags = id ? await billTags(tx, kind, id) : []
+  const next = old && scope === 'proximas' ? await nextBills(tx, kind, old) : []
+
+  const rowId = id ?? (await insertBill(tx, kind, { ...values, recurrenceId }))
+  if (id) await updateBill(tx, kind, id, { ...values, recurrenceId })
+  await setTags(tx, tagKind, rowId, { tagIds, newTags })
+  // Já com as tags novas criadas.
+  const tags = await billTags(tx, kind, rowId)
+
+  const [y, m] = values.dueDate.split('-')
+  const day = Number(values.dueDate.slice(8))
+  for (let i = 1; i < repeat; i++) {
+    const dueDate = dayOfMonth(addMonths(`${y}-${m}`, i), day)
+    const copy = await insertBill(tx, kind, { ...values, dueDate, recurrenceId })
+    await setTags(tx, tagKind, copy, { tagIds: tags, newTags: [] })
+  }
+
+  if (old && next.length) {
+    // Só o que mudou: não apaga o valor ajustado de um mês específico.
+    const oldParty = 'supplier' in old ? old.supplier : old.customer
+    const changed: Partial<BillRow> = {
+      ...(old.description !== values.description ? { description: values.description } : {}),
+      ...(old.categoryId !== values.categoryId ? { categoryId: values.categoryId } : {}),
+      ...(old.amountCents !== amount ? { amountCents: amount } : {}),
+      ...(oldParty !== values.party ? { party: values.party } : {}),
+    }
+    const tagsChanged = oldTags.join() !== tags.join()
+    const dayChanged = old.dueDate.slice(8) !== values.dueDate.slice(8)
+    for (const bill of next) {
+      await updateBill(tx, kind, bill.id, {
+        ...changed,
+        ...(dayChanged ? { dueDate: dayOfMonth(monthOf(bill.dueDate), day) } : {}),
+      })
+      if (tagsChanged) await setTags(tx, tagKind, bill.id, { tagIds: tags, newTags: [] })
+    }
   }
   return rowId
 }
@@ -268,6 +362,15 @@ export async function deleteBill(tx: Tx, kind: BillKind, id: string) {
   if (old.settledAt) throw new FinanceError(UNDO_FIRST)
   if (kind === 'pagar') await tx.delete(s.payables).where(eq(s.payables.id, id))
   else await tx.delete(s.receivables).where(eq(s.receivables.id, id))
+}
+
+// Esta e as próximas em aberto da série.
+export async function deleteBillSeries(tx: Tx, kind: BillKind, id: string) {
+  const old = await findBill(tx, kind, id)
+  if (old.settledAt) throw new FinanceError(UNDO_FIRST)
+  const ids = [id, ...(await nextBills(tx, kind, old)).map((n) => n.id)]
+  if (kind === 'pagar') await tx.delete(s.payables).where(inArray(s.payables.id, ids))
+  else await tx.delete(s.receivables).where(inArray(s.receivables.id, ids))
 }
 
 export async function settleBill(tx: Tx, kind: BillKind, id: string, input: SettleInput) {

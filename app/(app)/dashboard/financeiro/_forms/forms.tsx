@@ -530,6 +530,11 @@ function TransferForm({ initial, options, onClose, onAgain }: FormProps & { init
 
 // ---------- Conta a pagar e a receber ----------
 
+const BILL_SCOPES = [
+  { id: 'uma' as const, name: 'Só esta' },
+  { id: 'proximas' as const, name: 'Esta e as próximas em aberto' },
+]
+
 function BillForm({ kind, initial, options, onClose, onSwitch, onAgain }: FormProps & { kind: 'pagar' | 'receber'; initial?: BillInitial }) {
   const pay = kind === 'pagar'
   const [description, setDescription] = useState(initial?.description ?? '')
@@ -539,6 +544,14 @@ function BillForm({ kind, initial, options, onClose, onSwitch, onAgain }: FormPr
   const [party, setParty] = useState(initial?.party ?? '')
   const [tagIds, setTagIds] = useState<string[]>(initial?.tagIds ?? [])
   const n = parseMoney(amount)
+  const [repeats, setRepeats] = useState(false)
+  const [timesText, setTimesText] = useState('12')
+  const [scope, setScope] = useState<'uma' | 'proximas'>('uma')
+  const timesId = useId()
+  const times = repeats ? Number(timesText) : 1
+  const okTimes = !repeats || (Number.isInteger(times) && times >= 2 && times <= 60)
+  const lastMonth = addMonths(monthOf(dueDate), okTimes ? times - 1 : 0)
+  const inSeries = !!initial?.recurrenceId
   const late = !initial?.settled && dueDate < todayISO()
 
   const preview: PreviewLine[] = [
@@ -552,6 +565,12 @@ function BillForm({ kind, initial, options, onClose, onSwitch, onAgain }: FormPr
       ),
     },
     ...(initial?.settled ? [] : [{ tone: 'neutral' as const, text: <>O saldo não muda agora, só na baixa.</> }]),
+    ...(repeats && okTimes
+      ? [{ tone: 'neutral' as const, text: <>Cria <b>{times} contas</b>, uma por mês, até {monthLabel(lastMonth)}. Cada uma tem a sua baixa.</> }]
+      : []),
+    ...(scope === 'proximas'
+      ? [{ tone: 'warn' as const, text: <>O que você mudar vale também para as próximas em aberto. As já baixadas não mudam.</> }]
+      : []),
     ...(late ? [{ tone: 'warn' as const, text: <>O vencimento já passou: vai aparecer como {pay ? 'vencida' : 'atrasada'}.</> }] : []),
   ]
 
@@ -562,12 +581,12 @@ function BillForm({ kind, initial, options, onClose, onSwitch, onAgain }: FormPr
       doc={pay ? 'conta-a-pagar' : 'conta-a-receber'}
       onClose={onClose}
       onAgain={onAgain}
-      valid={isPositive(n) && !!description.trim() && !!categoryId}
-      missing={missingText([[isPositive(n), 'valor'], [!!description.trim(), 'descrição'], [!!categoryId, 'categoria']])}
+      valid={isPositive(n) && !!description.trim() && !!categoryId && okTimes}
+      missing={missingText([[isPositive(n), 'valor'], [!!description.trim(), 'descrição'], [!!categoryId, 'categoria'], [okTimes, 'número de meses (2 a 60)']])}
       submitLabel={initial ? 'Salvar' : pay ? 'Lançar conta a pagar' : 'Lançar conta a receber'}
       doneTitle={initial ? undefined : pay ? 'Conta a pagar lançada' : 'Conta a receber lançada'}
       preview={preview}
-      save={() => actions.saveBill(kind, { description, amount: n, dueDate, categoryId, party, ...splitTags(tagIds) }, initial?.id)}
+      save={() => actions.saveBill(kind, { description, amount: n, dueDate, categoryId, party, repeat: okTimes ? times : 1, scope, ...splitTags(tagIds) }, initial?.id)}
     >
       <MoneyInput
         value={amount}
@@ -581,6 +600,21 @@ function BillForm({ kind, initial, options, onClose, onSwitch, onAgain }: FormPr
       <Row label="Vencimento">
         <DatePicker value={dueDate} onChange={setDueDate} future />
       </Row>
+      {inSeries && !initial?.settled && (
+        <Row label="Esta conta é mensal. Aplicar em">
+          <ChoicePicker options={BILL_SCOPES} value={scope} onChange={setScope} />
+        </Row>
+      )}
+      {!inSeries && (
+        <Checkbox checked={repeats} onChange={setRepeats}>
+          Repetir todo mês <span className="text-zinc-500">(internet, aluguel, salário…)</span>
+        </Checkbox>
+      )}
+      {repeats && (
+        <Row label="Por quantos meses, contando este" htmlFor={timesId} hint={okTimes ? `Até ${monthLabel(lastMonth)}.` : 'De 2 a 60 meses.'}>
+          <NumberField id={timesId} value={timesText} onChange={setTimesText} min={2} max={60} />
+        </Row>
+      )}
       <Row label="Categoria">
         <CategoryPicker categories={categoriesOf(options, pay ? 'despesa' : 'receita', initial?.categoryId)} value={categoryId} onChange={setCategoryId} />
       </Row>
@@ -825,11 +859,18 @@ function AccountForm({ initial, onClose }: { initial?: Account; onClose: () => v
         )
       }
     >
-      {!initial && (
-        <Row label="Tipo">
-          <ChoicePicker options={ACCOUNT_KINDS} value={kind} onChange={setKind} />
-        </Row>
-      )}
+      <Row
+        label="Tipo"
+        hint={
+          initial && (initial.kind === 'credito') !== credit
+            ? credit
+              ? 'Só dá para trocar se ainda não houver lançamentos. O saldo inicial será apagado.'
+              : 'Só dá para trocar se ainda não houver lançamentos. Limite, fechamento e vencimento serão apagados.'
+            : undefined
+        }
+      >
+        <ChoicePicker options={ACCOUNT_KINDS} value={kind} onChange={setKind} />
+      </Row>
       <Row label="Nome" htmlFor={ids.name}>
         <TextInput id={ids.name} value={name} onChange={setName} placeholder={credit ? 'Ex.: Cartão Nubank' : 'Ex.: Nubank'} />
       </Row>
