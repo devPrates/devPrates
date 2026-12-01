@@ -5,6 +5,7 @@ import { isAllowedEmail } from '@/app/lib/auth/allowed'
 import { auth } from '@/app/lib/auth/server'
 import { AuthShell } from '../_components/ui'
 import { LoginForm } from './login-form'
+import { Analytics } from '@vercel/analytics/next'
 
 export const metadata: Metadata = { title: 'Entrar' }
 
@@ -23,7 +24,7 @@ export default async function LoginPage({
   const { erro } = await searchParams
   const notice =
     erro === 'acesso'
-      ? 'Esta conta não tem acesso à área restrita.'
+      ? 'Este usuário não tem acesso à área restrita.'
       : undefined
 
   return (
@@ -37,6 +38,8 @@ export default async function LoginPage({
       }
     >
       <LoginForm notice={notice} />
+      {/* Visitas anônimas no painel da Vercel. A dashboard fica de fora. */}
+      <Analytics />
     </AuthShell>
   )
 }

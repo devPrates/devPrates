@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import { isAllowedEmail } from '@/app/lib/auth/allowed'
+import { recordLoginAttempt } from '@/app/lib/auth/login-log'
 import { auth } from '@/app/lib/auth/server'
 
 export type FormState = { error: string } | null
@@ -20,11 +21,18 @@ export async function signIn(
   const email = field(formData, 'email').toLowerCase()
   const password = String(formData.get('password') ?? '')
   if (!email || !password) return { error: 'Preencha e-mail e senha.' }
-  if (!isAllowedEmail(email)) return { error: INVALID }
+  if (!isAllowedEmail(email)) {
+    await recordLoginAttempt(email, 'nao_autorizado')
+    return { error: INVALID }
+  }
 
   const { error } = await auth.signIn.email({ email, password })
-  if (error) return { error: INVALID }
+  if (error) {
+    await recordLoginAttempt(email, 'senha_invalida')
+    return { error: INVALID }
+  }
 
+  await recordLoginAttempt(email, 'sucesso')
   redirect('/dashboard')
 }
 

@@ -2,6 +2,8 @@ import { HiArrowNarrowLeft } from 'react-icons/hi'
 import { Link } from '@/app/components/link'
 import { baseOpenGraph } from '@/app/lib/site'
 import type { Metadata } from 'next'
+import { getResume } from './get-resume'
+import { ResumeRichText } from './resume-rich-text'
 
 const description =
   'Currículo de Gabriel Prates Bitencourt: objetivo profissional, experiências, formação e competências.'
@@ -19,7 +21,34 @@ export const metadata: Metadata = {
   },
 }
 
+// Mês e ano em minúsculas, como no currículo impresso: "jun 2025".
+const monthYear = (d: string) =>
+  new Date(`${d}T12:00:00`)
+    .toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })
+    .replace('. de ', ' ')
+    .replace(' de ', ' ')
+
+const period = (start: string | null, end: string | null) =>
+  start ? `${monthYear(start)} – ${end ? monthYear(end) : 'atual'}` : ''
+
+// Conteúdo editado em /dashboard/portfolio (Currículo, Experiências e Cursos).
 export default async function Curriculo() {
+  const r = await getResume()
+  const contacts = [
+    r.location && <p key="location">{r.location}</p>,
+    r.phone && <p key="phone">{r.phone}</p>,
+    r.email && (
+      <a key="email" href={`mailto:${r.email}`} className="underline">
+        {r.email}
+      </a>
+    ),
+    ...r.links.map((l) => (
+      <a key={l.url} href={l.url} className="underline" target="_blank" rel="noreferrer">
+        {l.label}
+      </a>
+    )),
+  ].filter(Boolean)
+
   return (
     <>
       <section className="w-full bg-hero-image flex flex-col pb-10 sm:pb-32 ">
@@ -29,209 +58,96 @@ export default async function Curriculo() {
             Voltar para a Home
           </Link>
           <div className="bg-white text-black px-16 py-20">
-            <h1 className="text-4xl font-semibold">
-              Gabriel Prates Bitencourt
-            </h1>
+            <h1 className="text-4xl font-semibold">{r.fullName}</h1>
             <div className="flex flex-wrap gap-2 text-sm mt-2">
-              <p>Jardim Progresso, Naviraí – MS</p>
-              <span>|</span>
-              <p>(67) 99177-6488</p>
-              <span>|</span>
-              <a href="mailto:devprates@gmail.com" className="underline">
-                devprates@gmail.com
-              </a>
-              <span>|</span>
-              <a
-                href="https://www.linkedin.com/in/devprates"
-                className="underline"
-                target="_blank"
-                rel="noreferrer"
-              >
-                linkedin.com/in/devprates
-              </a>
-              <span>|</span>
-              <a
-                href="https://devprates.vercel.app"
-                className="underline"
-                target="_blank"
-                rel="noreferrer"
-              >
-                devprates.vercel.app
-              </a>
+              {contacts.map((c, i) => (
+                <span key={i} className="contents">
+                  {i > 0 && <span>|</span>}
+                  {c}
+                </span>
+              ))}
             </div>
 
-            <h1 className="text-2xl mt-10 font-semibold">
-              Objetivo Profissional
-            </h1>
-            <p className="mt-1 text-justify">
-              Atuar como <strong>Programador e Analista de Dados</strong>,
-              aplicando conhecimento técnico em desenvolvimento e análise para
-              otimizar processos internos e apoiar decisões estratégicas. Busco
-              contribuir com soluções inovadoras integrando tecnologia, dados e
-              eficiência operacional.
-            </p>
+            {r.objective && (
+              <>
+                <h2 className="text-2xl mt-10 font-semibold">Objetivo Profissional</h2>
+                <div className="mt-1">
+                  <ResumeRichText content={r.objective.raw} />
+                </div>
+              </>
+            )}
 
-            <h1 className="text-2xl mt-10 font-semibold mb-3">Experiência</h1>
-            <div>
-              <span className="text-sm text-gray-600">jun 2025 – ago 2025</span>
-              <h3 className="font-semibold">
-                Analista de Redes e Telecom | Vouu Telecom
-              </h3>
-              <p className="mt-2">
-                Responsável pela administração e manutenção da infraestrutura de
-                redes, garantindo segurança e estabilidade da comunicação
-                interna e externa.
-              </p>
-              <p className="text-sm font-semibold mt-2">
-                Principais atividades:
-              </p>
-              <ul className="list-disc list-inside">
-                <li className="ml-4">
-                  Atendimento e suporte técnico aos usuários.
-                </li>
-                <li className="ml-4">
-                  Instalação, configuração e monitoramento de equipamentos de
-                  rede.
-                </li>
-                <li className="ml-4">
-                  Resolução de falhas e implementação de melhorias de
-                  performance e segurança.
-                </li>
-                <li className="ml-4">
-                  Apoio em sistemas de telefonia digital (VoIP).
-                </li>
-                <li className="ml-4">
-                  Participação em projetos de expansão da infraestrutura de
-                  comunicação.
-                </li>
-              </ul>
-            </div>
+            {r.experiences.length > 0 && (
+              <>
+                <h2 className="text-2xl mt-10 font-semibold mb-3">Experiência</h2>
+                {r.experiences.map((e, i) => (
+                  <div key={i} className={i > 0 ? 'mt-5' : undefined}>
+                    <span className="text-sm text-gray-600">{period(e.startDate, e.endDate)}</span>
+                    <h3 className="font-semibold">
+                      {e.role} | {e.companyName}
+                    </h3>
+                    {e.description && <ResumeRichText content={e.description.raw} activities />}
+                  </div>
+                ))}
+              </>
+            )}
 
-            <div className="mt-5">
-              <span className="text-sm text-gray-600">fev 2023 – dez 2024</span>
-              <h3 className="font-semibold">
-                Suporte aos Sites | Prefeitura de Naviraí
-              </h3>
-              <p className="mt-2">
-                Atuação no suporte e manutenção de sites institucionais
-                desenvolvidos em <strong>PHP</strong> e
-                <strong> WordPress</strong>, com foco em desempenho e segurança.
-              </p>
-              <p className="text-sm font-semibold mt-2">
-                Principais atividades:
-              </p>
-              <ul className="list-disc list-inside">
-                <li className="ml-4">
-                  Diagnóstico e resolução de falhas técnicas e de código.
-                </li>
-                <li className="ml-4">
-                  Atualização de sistemas e implementação de melhorias.
-                </li>
-                <li className="ml-4">
-                  Colaboração com a equipe de desenvolvimento na criação de
-                  novos recursos.
-                </li>
-                <li className="ml-4">
-                  Gerenciamento de backups e recuperação de dados.
-                </li>
-              </ul>
-            </div>
+            {r.education.length > 0 && (
+              <>
+                <h2 className="text-2xl mt-10 font-semibold">Formação</h2>
+                <ul className="list-disc list-inside">
+                  {r.education.map((e, i) => (
+                    <li key={i} className="ml-4">
+                      <strong>{e.course}</strong>
+                      {e.institution && <> - {e.institution}</>}
+                      {e.situation && (
+                        <>
+                          {' '}
+                          | <em>{e.situation}</em>
+                        </>
+                      )}
+                      .
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
 
-            <div className="mt-5">
-              <span className="text-sm text-gray-600">mar 2020 – jan 2021</span>
-              <h3 className="font-semibold">
-                Assistente de TI | Exército Brasileiro
-              </h3>
-              <p className="mt-2">
-                Responsável pela manutenção de computadores e desenvolvimento de
-                interfaces web com
-                <strong> HTML</strong>, <strong>CSS</strong> e{' '}
-                <strong>JavaScript</strong>.
-              </p>
-              <p className="text-sm font-semibold mt-2">
-                Principais atividades:
-              </p>
-              <ul className="list-disc list-inside">
-                <li className="ml-4">
-                  Manutenção preventiva e corretiva de equipamentos.
-                </li>
-                <li className="ml-4">
-                  Desenvolvimento e atualização de interfaces do sistema de
-                  controle de frotas.
-                </li>
-                <li className="ml-4">
-                  Treinamento de usuários no uso do sistema interno.
-                </li>
-              </ul>
-            </div>
+            {r.courses.length > 0 && (
+              <>
+                <h2 className="text-2xl mt-10 font-semibold">Formações Complementares</h2>
+                <ul className="list-disc list-inside">
+                  {r.courses.map((c, i) => (
+                    <li key={i} className="ml-4">
+                      <strong>{c.name.replace(/^Formação em /i, '')}</strong>
+                      {c.completedAt && <> – {monthYear(c.completedAt)}</>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
 
-            <h1 className="text-2xl mt-10 font-semibold">Formação</h1>
-            <ul className="list-disc list-inside">
-              <li className="ml-4">
-                <strong>Análise e Desenvolvimento de Sistemas</strong> -
-                Instituto Federal de Ciência e Tecnologia do Mato Grosso do Sul
-                (IFMS) – Naviraí | <em>Cursando</em>.
-              </li>
-            </ul>
+            {r.skills.length > 0 && (
+              <>
+                <h2 className="text-2xl mt-10 font-semibold">Principais Competências</h2>
+                <ul className="list-disc list-inside">
+                  {r.skills.map((skill) => (
+                    <li key={skill} className="ml-4">
+                      {skill}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
 
-            <h1 className="text-2xl mt-10 font-semibold">
-              Formações Complementares
-            </h1>
-            <ul className="list-disc list-inside">
-              <li className="ml-4">
-                <strong>Next.js</strong> – jan 2025
-              </li>
-              <li className="ml-4">
-                <strong>APIs com Express</strong> – jan 2025
-              </li>
-              <li className="ml-4">
-                <strong>Modelagem de Dados</strong> – jan 2025
-              </li>
-              <li className="ml-4">
-                <strong>PostgreSQL</strong> – jan 2025
-              </li>
-              <li className="ml-4">
-                <strong>MongoDB</strong> – dez 2024
-              </li>
-              <li className="ml-4">
-                <strong>DevOps: Fundamentos</strong> – dez 2024
-              </li>
-              <li className="ml-4">
-                <strong>TypeScript</strong> – out 2024
-              </li>
-            </ul>
-
-            <h1 className="text-2xl mt-10 font-semibold">
-              Principais Competências
-            </h1>
-            <ul className="list-disc list-inside">
-              <li className="ml-4">
-                Desenvolvimento Web (Next.js, TypeScript, Node.js, Express,
-                WordPress)
-              </li>
-              <li className="ml-4">
-                Modelagem e Análise de Dados (SQL, PostgreSQL, MongoDB)
-              </li>
-              <li className="ml-4">Automação de Processos</li>
-              <li className="ml-4">
-                Lógica de Programação e Estrutura de Dados
-              </li>
-              <li className="ml-4">
-                Suporte Técnico e Infraestrutura de Redes
-              </li>
-              <li className="ml-4">Trabalho em equipe e comunicação eficaz</li>
-            </ul>
-
-            <h1 className="text-2xl mt-10 font-semibold">
-              Resumo Profissional
-            </h1>
-            <p className="mt-1 text-justify">
-              Profissional com perfil analítico e visão sistêmica, capaz de unir{' '}
-              <strong>programação e análise de dados</strong>
-              para gerar insights e soluções eficazes. Forte interesse em
-              aplicar tecnologia para otimizar rotinas, reduzir erros e apoiar
-              decisões baseadas em dados.
-            </p>
+            {r.summary && (
+              <>
+                <h2 className="text-2xl mt-10 font-semibold">Resumo Profissional</h2>
+                <div className="mt-1">
+                  <ResumeRichText content={r.summary.raw} />
+                </div>
+              </>
+            )}
           </div>
         </div>
       </section>

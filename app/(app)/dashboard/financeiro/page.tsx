@@ -1,24 +1,16 @@
 import type { Metadata } from 'next'
-import { NewEntryMenu } from './_forms/launchers'
+import { NewButton, NewEntryMenu } from './_forms/launchers'
 import Link from 'next/link'
 import { cn } from '@/app/lib/utils'
 import { Card } from '../../_components/ui'
-import {
-  currentMonth,
-  expensesByCategory,
-  incomeOfMonth,
-  monthOf,
-  payableRows,
-  receivableRows,
-  todayISO,
-  totalBalance,
-  totalLoanDebt,
-} from './_lib/finance'
+import { getLedger } from './_lib/data'
+import { currentMonth, dayOfMonth, monthOf, parseMonth } from './_lib/dates'
 import { money, monthLabel, shortDate } from './_lib/format'
 import {
   CategoryLabel,
+  EmptyState,
+  MonthNav,
   PageHeader,
-  SampleDataNotice,
   Section,
   StatCard,
   StatusBadge,
@@ -28,24 +20,40 @@ export const metadata: Metadata = { title: 'Financeiro' }
 
 const BASE = '/dashboard/financeiro'
 
-export default function FinanceOverview() {
-  const month = currentMonth()
-  const today = todayISO()
+export default async function FinanceOverview({
+  searchParams,
+}: {
+  searchParams: Promise<{ mes?: string }>
+}) {
+  const f = await getLedger()
+  const month = parseMonth((await searchParams).mes)
+  const now = currentMonth()
+  const isCurrent = month === now
+  const isPast = month < now
 
-  const payables = payableRows()
-  const receivables = receivableRows()
-  const toPay = payables.filter((p) => p.status !== 'paga' && monthOf(p.dueDate) <= month)
-  const toReceive = receivables.filter((r) => r.status !== 'paga' && monthOf(r.dueDate) <= month)
+  // Mês corrente: o que está em aberto até o fim do mês (inclui atrasados de
+  // meses anteriores). Outros meses: tudo que vence naquele mês, pago ou não.
+  const inScope = (b: { status: string; dueDate: string }) =>
+    isCurrent ? b.status !== 'paga' && monthOf(b.dueDate) <= month : monthOf(b.dueDate) === month
+  const payables = f.payableRows()
+  const receivables = f.receivableRows()
+  const toPay = payables.filter(inScope)
+  const toReceive = receivables.filter(inScope)
   const overdue = [...toPay, ...toReceive].filter((b) => b.status === 'vencida').length
+  const billHint = (list: { status: string }[], noun: string, pending: string) => {
+    if (isCurrent) return `${list.length} ${pending}`
+    const paid = list.filter((b) => b.status === 'paga').length
+    return `${list.length} ${noun} · ${paid} paga(s), ${list.length - paid} em aberto`
+  }
 
-  const expenses = expensesByCategory(month)
+  const expenses = f.expensesByCategory(month)
   const expenseTotal = expenses.reduce((s, e) => s + e.amount, 0)
-  const income = incomeOfMonth(month)
+  const income = f.incomeOfMonth(month)
   const result = income - expenseTotal
 
   // Próximos vencimentos: vencidos primeiro, depois por data.
   const upcoming = [
-    ...toPay.map((p) => ({ ...p, side: 'pagar' as const, href: `${BASE}/contas-a-pagar` })),
+    ...toPay.map((p) => ({ ...p, side: 'pagar' as const, href: `${BASE}/contas-a-pagar?mes=${monthOf(p.dueDate)}` })),
     ...toReceive.map((r) => ({
       id: r.id,
       description: r.description,
@@ -54,46 +62,65 @@ export default function FinanceOverview() {
       status: r.status,
       categoryId: r.categoryId,
       side: 'receber' as const,
-      href: `${BASE}/contas-a-receber`,
+      href: `${BASE}/contas-a-receber?mes=${monthOf(r.dueDate)}`,
     })),
   ]
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-    .slice(0, 8)
+    .slice(0, isCurrent ? 8 : undefined)
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-8">
+    <div className="mx-auto grid w-full max-w-(--breakpoint-2xl) gap-8">
       <PageHeader
         title="Visão geral"
         description={`Resumo de ${monthLabel(month)}.`}
-        actions={<NewEntryMenu />}
+        actions={
+          <>
+            <NewEntryMenu />
+            <MonthNav month={month} basePath={BASE} />
+          </>
+        }
       />
-      <SampleDataNotice />
+
+      {f.data.accounts.length === 0 && (
+        <EmptyState>
+          <p className="mb-4">Comece cadastrando suas contas bancárias e cartões: onde o dinheiro está e o que você usa no crédito.</p>
+          <NewButton type="conta" label="Cadastrar banco ou cartão" />
+        </EmptyState>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Saldo nas contas" value={money(totalBalance())} hint="Todas as contas de dinheiro" />
         <StatCard
-          label="A pagar até o fim do mês"
+          label={isPast ? `Saldo no fim de ${monthLabel(month)}` : 'Saldo nos bancos'}
+          value={money(isPast ? f.totalBalance(dayOfMonth(month, 31)) : f.totalBalance())}
+          hint={isCurrent || isPast ? 'Contas bancárias e carteira' : 'Saldo de hoje'}
+        />
+        <StatCard
+          label={isCurrent ? 'A pagar até o fim do mês' : 'Contas a pagar do mês'}
           value={money(toPay.reduce((s, p) => s + p.amount, 0))}
-          hint={`${toPay.length} conta(s) em aberto`}
+          hint={billHint(toPay, 'conta(s)', 'conta(s) em aberto')}
           tone="negative"
         />
         <StatCard
-          label="A receber até o fim do mês"
+          label={isCurrent ? 'A receber até o fim do mês' : 'Contas a receber do mês'}
           value={money(toReceive.reduce((s, r) => s + r.amount, 0))}
-          hint={`${toReceive.length} recebimento(s) pendente(s)`}
+          hint={billHint(toReceive, 'recebimento(s)', 'recebimento(s) pendente(s)')}
           tone="positive"
         />
         <StatCard
           label="Dívida em empréstimos"
-          value={money(totalLoanDebt())}
-          hint={<Link href={`${BASE}/emprestimos`} className="hover:text-zinc-300">Ver empréstimos →</Link>}
+          value={money(f.totalLoanDebt())}
+          hint={
+            <Link href={`${BASE}/emprestimos`} className="hover:text-zinc-300">
+              {isCurrent ? 'Ver empréstimos →' : 'Posição de hoje · ver empréstimos →'}
+            </Link>
+          }
           tone="warning"
         />
       </div>
 
       <div className="grid gap-8 lg:grid-cols-[1.4fr_1fr]">
         <Section
-          title="Próximos vencimentos"
+          title={isCurrent ? 'Próximos vencimentos' : `Vencimentos de ${monthLabel(month)}`}
           action={
             overdue > 0 && (
               <span className="text-xs text-red-300">{overdue} vencido(s)</span>
@@ -101,6 +128,11 @@ export default function FinanceOverview() {
           }
         >
           <Card className="divide-y divide-zinc-800/70">
+            {upcoming.length === 0 && (
+              <p className="px-4 py-8 text-center text-sm text-zinc-500">
+                {isCurrent ? 'Nada em aberto até o fim do mês.' : 'Nenhum vencimento neste mês.'}
+              </p>
+            )}
             {upcoming.map((bill) => (
               <Link
                 key={bill.id}
@@ -110,7 +142,7 @@ export default function FinanceOverview() {
                 <span
                   className={cn(
                     'w-12 shrink-0 text-xs tabular-nums',
-                    bill.dueDate < today ? 'text-red-300' : 'text-zinc-500',
+                    bill.status === 'vencida' ? 'text-red-300' : 'text-zinc-500',
                   )}
                 >
                   {shortDate(bill.dueDate)}
@@ -160,6 +192,7 @@ export default function FinanceOverview() {
 
           <Section title="Gastos por categoria">
             <Card className="grid gap-3 p-4">
+              {expenses.length === 0 && <p className="text-sm text-zinc-500">Nenhum gasto neste mês.</p>}
               {expenses.map(({ category, amount }) => (
                 <div key={category.id} className="grid gap-1.5">
                   <div className="flex justify-between text-sm">
