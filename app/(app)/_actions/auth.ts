@@ -2,16 +2,17 @@
 
 import { redirect } from 'next/navigation'
 import { isAllowedEmail } from '@/app/lib/auth/allowed'
-import { recordLoginAttempt } from '@/app/lib/auth/login-log'
+import { recordLoginAttempt, type Visitor } from '@/app/lib/auth/login-log'
 import { auth } from '@/app/lib/auth/server'
 
-export type FormState = { error: string } | null
+// `intruder`: e-mail fora do ALLOWED_EMAILS; a tela mostra IP e local.
+export type FormState = { error: string; intruder?: Visitor } | null
 
 const field = (formData: FormData, name: string) =>
   String(formData.get(name) ?? '').trim()
 
-// Mensagem única para e-mail desconhecido, senha errada ou e-mail fora da
-// lista: não entrega para quem tenta qual dos três falhou.
+// E-mail desconhecido ou senha errada: mensagem única. E-mail fora da lista
+// ganha o aviso de intruso.
 const INVALID = 'E-mail ou senha inválidos.'
 
 export async function signIn(
@@ -22,8 +23,8 @@ export async function signIn(
   const password = String(formData.get('password') ?? '')
   if (!email || !password) return { error: 'Preencha e-mail e senha.' }
   if (!isAllowedEmail(email)) {
-    await recordLoginAttempt(email, 'nao_autorizado')
-    return { error: INVALID }
+    const intruder = await recordLoginAttempt(email, 'nao_autorizado')
+    return { error: 'Acesso não autorizado, vamos atrás de você.', intruder }
   }
 
   const { error } = await auth.signIn.email({ email, password })
