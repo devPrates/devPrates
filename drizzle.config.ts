@@ -8,6 +8,6 @@ export default defineConfig({
   dialect: 'postgresql',
   schema: './app/lib/db/schema.ts',
   out: './drizzle',
-  schemaFilter: ['finance'],
+  schemaFilter: ['finance', 'admin'],
   dbCredentials: { url: process.env.DATABASE_URL_UNPOOLED ?? '' },
 })

@@ -1,6 +1,6 @@
-// Tabelas do financeiro, no schema `finance` (o `neon_auth` é do Neon Auth e
-// não deve ser alterado aqui). Valores em centavos, datas YYYY-MM-DD e meses
-// gravados como o dia 1º. Mudou algo? `npm run db:generate`, revise o SQL em
+// Tabelas do financeiro, no schema `finance`, e da área restrita, no `admin`
+// (o `neon_auth` é do Neon Auth e não deve ser alterado aqui). Valores em
+// centavos, datas YYYY-MM-DD e meses gravados como o dia 1º. Mudou algo? `npm run db:generate`, revise o SQL em
 // drizzle/ e rode `npm run db:migrate` (vai direto para production).
 //
 // Parcelas e faturas não são tabelas: são calculadas a partir das compras e
@@ -431,4 +431,32 @@ export const creditPurchaseTags = finance.table(
     primaryKey({ columns: [t.creditPurchaseId, t.tagId] }),
     index('credit_purchase_tags_tag_idx').on(t.tagId),
   ],
+)
+
+// ---------- Área restrita (schema `admin`) ----------
+
+export const admin = pgSchema('admin')
+
+export const loginResult = admin.enum('login_result', [
+  'sucesso',
+  'senha_invalida',
+  'nao_autorizado',
+])
+
+// Cada tentativa de entrar na área restrita. A senha nunca é gravada. IP e
+// localização vêm dos headers da Vercel (vazios fora dela).
+export const loginAttempts = admin.table(
+  'login_attempts',
+  {
+    id: id(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    email: text('email').notNull(),
+    result: loginResult('result').notNull(),
+    ip: text('ip'),
+    city: text('city'),
+    region: text('region'),
+    country: text('country'),
+    userAgent: text('user_agent'),
+  },
+  (t) => [index('login_attempts_created_at_idx').on(t.createdAt.desc())],
 )
