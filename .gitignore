@@ -34,3 +34,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# dados pessoais (extratos e conciliação mensal)
+relatorio-mes/
+*.csv
