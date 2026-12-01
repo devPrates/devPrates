@@ -1,4 +1,5 @@
 import {
+  Activity,
   ArrowLeftRight,
   AtSign,
   Banknote,
@@ -119,6 +120,7 @@ const RAW_MODULES: RawModule[] = [
         heading: 'Site',
         items: [
           s('mensagens', 'Mensagens de contato', Mail),
+          s('acessos', 'Acessos', Activity),
           {
             title: 'Ver site',
             icon: ExternalLink,
