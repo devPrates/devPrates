@@ -39,10 +39,12 @@ async function checkAccount(tx: Tx, id: string, type: 'dinheiro' | 'credito', cu
   if (account.archivedAt && id !== current) throw new FinanceError(`${account.name} está arquivado(a).`)
 }
 
-async function checkCategory(tx: Tx, id: string, kind: 'despesa' | 'receita', current?: string) {
+async function checkCategory(tx: Tx, id: string, kind: 'despesa' | 'receita', current?: string, allowLoan = false) {
   const [category] = await tx.select().from(s.categories).where(eq(s.categories.id, id))
   if (!category) throw new FinanceError('Categoria não encontrada.')
-  if (category.kind !== kind) throw new FinanceError(`Escolha uma categoria de ${kind}.`)
+  // Empréstimo de pessoa (entra e é devolvido) não é receita nem despesa.
+  const loan = allowLoan && category.systemKey === 'emprestimo-recebido'
+  if (category.kind !== kind && !loan) throw new FinanceError(`Escolha uma categoria de ${kind}.`)
   if (category.archivedAt && id !== current) throw new FinanceError(`A categoria ${category.name} está arquivada.`)
 }
 
@@ -212,7 +214,7 @@ export async function saveCash(tx: Tx, input: CashInput, id?: string) {
   const [old] = id ? await tx.select().from(s.cashEntries).where(eq(s.cashEntries.id, id)) : []
   if (id && !old) throw new FinanceError(NOT_FOUND)
   await checkAccount(tx, rest.accountId, 'dinheiro', old?.accountId)
-  await checkCategory(tx, rest.categoryId, rest.direction === 'saida' ? 'despesa' : 'receita', old?.categoryId)
+  await checkCategory(tx, rest.categoryId, rest.direction === 'saida' ? 'despesa' : 'receita', old?.categoryId, true)
   const values = { ...rest, amountCents: amount }
   let rowId = id
   if (rowId) await tx.update(s.cashEntries).set(values).where(eq(s.cashEntries.id, rowId))
@@ -313,7 +315,7 @@ export async function saveBill(tx: Tx, kind: BillKind, input: BillInput, id?: st
     throw new FinanceError('O valor não pode mudar depois da baixa. Desfaça a baixa antes.')
   if (old?.settledAt && scope === 'proximas') throw new FinanceError('Para mudar as próximas, edite uma que ainda esteja em aberto.')
   if (old?.recurrenceId && repeat > 1) throw new FinanceError('Esta conta já é mensal.')
-  await checkCategory(tx, rest.categoryId, kind === 'pagar' ? 'despesa' : 'receita', old?.categoryId)
+  await checkCategory(tx, rest.categoryId, kind === 'pagar' ? 'despesa' : 'receita', old?.categoryId, true)
 
   const values = { ...rest, amountCents: amount }
   const tagKind = kind === 'pagar' ? 'payable' : 'receivable'

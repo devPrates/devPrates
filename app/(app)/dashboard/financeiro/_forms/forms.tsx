@@ -78,8 +78,18 @@ function useAccounts(options: FormOptions, ...keep: (string | undefined)[]) {
   return { money, credit, byId, defaultMoney: money[0]?.id ?? '' }
 }
 
-const categoriesOf = (options: FormOptions, kind: CategoryKind, keep?: string) =>
-  usable(options.categories, [keep]).filter((c) => c.kind === kind)
+// `withLoan`: à vista e contas aceitam também "Empréstimo recebido" (neutra),
+// para empréstimo de pessoa que entra e depois é devolvido.
+const categoriesOf = (options: FormOptions, kind: CategoryKind, keep?: string, withLoan = false) => {
+  const list = usable(options.categories, [keep])
+  return [
+    ...list.filter((c) => c.kind === kind),
+    ...(withLoan ? list.filter((c) => c.systemKey === 'emprestimo-recebido') : []),
+  ]
+}
+
+const isNeutral = (options: FormOptions, id: string) => options.categories.find((c) => c.id === id)?.kind === 'neutra'
+const NEUTRAL_TEXT = <>Empréstimo: não é receita nem despesa, o resultado do mês não muda.</>
 
 const catName = (options: FormOptions, id: string) => options.categories.find((c) => c.id === id)?.name
 
@@ -200,7 +210,7 @@ function CashForm({ direction, initial, options, onClose, onSwitch, onAgain }: F
     { tone: out ? 'out' : 'in', text: <>{out ? 'Sai' : 'Entra'} <b>{show(n)}</b> {out ? 'de' : 'em'} {acc.byId(accountId)?.name}, {dateText(date)}.</> },
     {
       tone: 'neutral',
-      text: categoryId ? (
+      text: categoryId && isNeutral(options, categoryId) ? NEUTRAL_TEXT : categoryId ? (
         <>Conta como {out ? 'despesa' : 'receita'} em <b>{catName(options, categoryId)}</b> no resultado de {monthLabel(monthOf(date))}.</>
       ) : (
         <>Escolha a categoria para saber onde ela conta no resultado.</>
@@ -228,7 +238,7 @@ function CashForm({ direction, initial, options, onClose, onSwitch, onAgain }: F
         <TextInput value={description} onChange={setDescription} placeholder={out ? 'Ex.: Gasolina para sair' : 'Ex.: Venda de monitor usado'} />
       </Row>
       <Row label="Categoria">
-        <CategoryPicker categories={categoriesOf(options, out ? 'despesa' : 'receita', initial?.categoryId)} value={categoryId} onChange={setCategoryId} />
+        <CategoryPicker categories={categoriesOf(options, out ? 'despesa' : 'receita', initial?.categoryId, true)} value={categoryId} onChange={setCategoryId} />
       </Row>
       <Row label={out ? 'Saiu de' : 'Caiu em'}>
         <AccountPicker accounts={acc.money} value={accountId} onChange={setAccountId} />
@@ -558,7 +568,7 @@ function BillForm({ kind, initial, options, onClose, onSwitch, onAgain }: FormPr
     ...(initial?.settled ? [] : [{ tone: 'neutral' as const, text: <>Fica <b>{pay ? 'em aberto' : 'a receber'}</b> em Contas a {pay ? 'pagar' : 'receber'}, vencendo {dateText(dueDate)}, até você dar baixa.</> }]),
     {
       tone: pay ? 'out' : 'in',
-      text: categoryId ? (
+      text: categoryId && isNeutral(options, categoryId) ? NEUTRAL_TEXT : categoryId ? (
         <>{show(n)} contam como {pay ? 'despesa' : 'receita'} em <b>{catName(options, categoryId)}</b> no resultado de {monthLabel(monthOf(dueDate))}.</>
       ) : (
         <>Conta no resultado de {monthLabel(monthOf(dueDate))}, o mês do vencimento.</>
@@ -616,7 +626,7 @@ function BillForm({ kind, initial, options, onClose, onSwitch, onAgain }: FormPr
         </Row>
       )}
       <Row label="Categoria">
-        <CategoryPicker categories={categoriesOf(options, pay ? 'despesa' : 'receita', initial?.categoryId)} value={categoryId} onChange={setCategoryId} />
+        <CategoryPicker categories={categoriesOf(options, pay ? 'despesa' : 'receita', initial?.categoryId, true)} value={categoryId} onChange={setCategoryId} />
       </Row>
       <Row label={pay ? 'Fornecedor' : 'Cliente'} optional>
         <TextInput value={party} onChange={setParty} placeholder={pay ? 'Ex.: Imobiliária' : 'Ex.: Agroclima'} />

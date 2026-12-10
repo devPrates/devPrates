@@ -2,7 +2,7 @@
 
 // Peças dos formulários do financeiro. Cada formulário usa só as que precisa;
 // nada aqui sabe de regra de negócio.
-import { Check, Plus } from 'lucide-react'
+import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/app/lib/utils'
 import { Chip, inputCls, Row } from '../../../_components/forms'
@@ -213,6 +213,9 @@ export function MonthSelect({ value, onChange }: { value: string; onChange: (m: 
 
 // ---------- Escolhas ----------
 
+// Para buscar sem ligar para acentos e maiúsculas.
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
 export function AccountPicker({
   accounts,
   value,
@@ -247,14 +250,99 @@ export function CategoryPicker({
   value: string
   onChange: (id: string) => void
 }) {
+  // Select com busca: digita para filtrar, setas para andar, Enter escolhe.
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
+  const listId = useId()
+  const listRef = useRef<HTMLUListElement>(null)
+  const selected = categories.find((c) => c.id === value)
+  const shown = categories.filter((c) => fold(c.name).includes(fold(query.trim())))
+
+  const openList = () => {
+    setQuery('')
+    setActive(Math.max(0, categories.findIndex((c) => c.id === value)))
+    setOpen(true)
+  }
+  const pick = (c: Category) => {
+    onChange(c.id)
+    setOpen(false)
+  }
+  useLayoutEffect(() => {
+    if (open) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [open, active])
+
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {categories.map((c) => (
-        <Chip key={c.id} active={c.id === value} onClick={() => onChange(c.id)}>
-          <span className={cn('size-2 rounded-full', c.color)} />
-          {c.name}
-        </Chip>
-      ))}
+    <div className="relative">
+      <div className={cn(inputCls, 'flex items-center gap-2 focus-within:border-zinc-500 focus-within:ring-2 focus-within:ring-zinc-500/30')}>
+        {!open && selected && <span className={cn('size-2 shrink-0 rounded-full', selected.color)} />}
+        <input
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-activedescendant={open && shown[active] ? `${listId}-${shown[active].id}` : undefined}
+          autoComplete="off"
+          value={open ? query : (selected?.name ?? '')}
+          placeholder={open ? 'Buscar categoria…' : 'Escolha a categoria'}
+          onFocus={openList}
+          onClick={() => !open && openList()}
+          onBlur={() => setOpen(false)}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActive(0)
+            setOpen(true)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              if (!open) return openList()
+              const step = e.key === 'ArrowDown' ? 1 : -1
+              setActive((i) => (shown.length ? (i + step + shown.length) % shown.length : 0))
+            } else if (e.key === 'Enter' && open) {
+              e.preventDefault()
+              if (shown[active]) pick(shown[active])
+            } else if (e.key === 'Escape' && open) {
+              e.preventDefault()
+              e.stopPropagation()
+              setOpen(false)
+            }
+          }}
+          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-zinc-600"
+        />
+        <ChevronDown className="size-4 shrink-0 text-zinc-500" />
+      </div>
+      {open && (
+        <ul
+          id={listId}
+          ref={listRef}
+          role="listbox"
+          className="absolute inset-x-0 top-full z-10 mt-1 max-h-60 overflow-y-auto rounded-md border border-zinc-800 bg-zinc-900 py-1 shadow-xl"
+        >
+          {shown.length === 0 && <li className="px-3 py-2 text-sm text-zinc-500">Nenhuma categoria encontrada.</li>}
+          {shown.map((c, i) => (
+            <li
+              key={c.id}
+              id={`${listId}-${c.id}`}
+              role="option"
+              aria-selected={c.id === value}
+              // mousedown em vez de click: o blur do input fecharia a lista antes.
+              onMouseDown={(e) => {
+                e.preventDefault()
+                pick(c)
+              }}
+              onMouseEnter={() => setActive(i)}
+              className={cn(
+                'flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-zinc-300',
+                i === active && 'bg-white/10 text-zinc-100',
+              )}
+            >
+              <span className={cn('size-2 shrink-0 rounded-full', c.color)} />
+              <span className="flex-1 truncate">{c.name}</span>
+              {c.id === value && <Check className="size-3.5 text-zinc-400" />}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
@@ -355,70 +443,156 @@ export function TagPicker({
   value: string[]
   onChange: (ids: string[]) => void
 }) {
-  // Tags criadas aqui só vão para o banco junto com o lançamento.
+  // Select com busca de várias escolhas. Digitar um nome que não existe
+  // oferece criar a tag; ela só vai para o banco junto com o lançamento.
   const [extra, setExtra] = useState<FinanceTag[]>([])
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
+  const listId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
   const all = [...tags, ...extra]
+  const selected = value.flatMap((id) => all.find((t) => t.id === id) ?? [])
+  const q = query.trim()
+  const shown = all.filter((t) => fold(t.name).includes(fold(q)))
+  const canCreate = !!q && !all.some((t) => fold(t.name) === fold(q))
+  const count = shown.length + (canCreate ? 1 : 0)
+
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id])
-  const add = () => {
-    const n = name.trim()
-    if (!n) return setAdding(false)
-    const existing = all.find((t) => t.name.toLowerCase() === n.toLowerCase())
-    const tag = existing ?? { id: NEW_TAG + n, name: n, color: 'bg-zinc-400', archived: false }
-    if (!existing) setExtra([...extra, tag])
-    if (!value.includes(tag.id)) onChange([...value, tag.id])
-    setName('')
-    setAdding(false)
+  const create = () => {
+    const tag = { id: NEW_TAG + q, name: q, color: 'bg-zinc-400', archived: false }
+    setExtra([...extra, tag])
+    onChange([...value, tag.id])
+    setQuery('')
+    setActive(0)
   }
+  const choose = (i: number) => (i < shown.length ? toggle(shown[i].id) : canCreate && create())
+
+  useLayoutEffect(() => {
+    if (open) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [open, active])
+
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {all.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          onClick={() => toggle(t.id)}
-          aria-pressed={value.includes(t.id)}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors',
-            value.includes(t.id)
-              ? 'border-zinc-500 bg-white/10 text-zinc-100'
-              : 'border-zinc-800 text-zinc-500 hover:text-zinc-300',
-          )}
-        >
-          {value.includes(t.id) ? <Check className="size-3" /> : <span className={cn('size-1.5 rounded-full', t.color)} />}
-          {t.name}
-        </button>
-      ))}
-      {adding ? (
+    <div className="relative">
+      <div
+        onMouseDown={(e) => {
+          if (e.target !== inputRef.current) e.preventDefault()
+          inputRef.current?.focus()
+          setOpen(true)
+        }}
+        className="flex min-h-10 w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-sm transition-colors focus-within:border-zinc-500 focus-within:ring-2 focus-within:ring-zinc-500/30"
+      >
+        {selected.map((t) => (
+          <span key={t.id} className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700 bg-white/5 py-0.5 pl-2 pr-1 text-xs text-zinc-200">
+            <span className={cn('size-1.5 rounded-full', t.color)} />
+            {t.name}
+            <button
+              type="button"
+              aria-label={`Tirar a tag ${t.name}`}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                toggle(t.id)
+              }}
+              className="rounded-full p-0.5 text-zinc-500 hover:text-zinc-100"
+            >
+              <X className="size-3" />
+            </button>
+          </span>
+        ))}
         <input
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={add}
+          ref={inputRef}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-activedescendant={open && active < count ? `${listId}-${active}` : undefined}
+          autoComplete="off"
+          maxLength={40}
+          value={query}
+          placeholder={selected.length ? 'Buscar…' : 'Buscar ou criar tag'}
+          onFocus={() => setOpen(true)}
+          onBlur={() => {
+            setOpen(false)
+            setQuery('')
+          }}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActive(0)
+            setOpen(true)
+          }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault()
-              add()
-            }
-            if (e.key === 'Escape') {
+              if (!open) return setOpen(true)
+              const step = e.key === 'ArrowDown' ? 1 : -1
+              setActive((i) => (count ? (i + step + count) % count : 0))
+            } else if (e.key === 'Enter') {
+              e.preventDefault()
+              if (open && active < count) choose(active)
+            } else if (e.key === 'Backspace' && !query && value.length) {
+              onChange(value.slice(0, -1))
+            } else if (e.key === 'Escape' && open) {
               e.preventDefault()
               e.stopPropagation()
-              setAdding(false)
+              setOpen(false)
             }
           }}
-          maxLength={40}
-          placeholder="Nome da tag"
-          className="h-7 w-32 rounded-full border border-zinc-600 bg-zinc-900 px-3 text-xs text-zinc-100 outline-none"
+          className="h-7 min-w-24 flex-1 bg-transparent px-1 text-zinc-100 outline-none placeholder:text-zinc-600"
         />
-      ) : (
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="inline-flex items-center gap-1 rounded-full border border-dashed border-zinc-800 px-2.5 py-1 text-xs text-zinc-500 hover:text-zinc-300"
+        <ChevronDown className="size-4 shrink-0 text-zinc-500" />
+      </div>
+      {open && (
+        <ul
+          id={listId}
+          ref={listRef}
+          role="listbox"
+          aria-multiselectable
+          className="absolute inset-x-0 top-full z-10 mt-1 max-h-60 overflow-y-auto rounded-md border border-zinc-800 bg-zinc-900 py-1 shadow-xl"
         >
-          <Plus className="size-3" /> Nova tag
-        </button>
+          {count === 0 && <li className="px-3 py-2 text-sm text-zinc-500">Digite para criar a primeira tag.</li>}
+          {shown.map((t, i) => (
+            <li
+              key={t.id}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={value.includes(t.id)}
+              // mousedown em vez de click: o blur do input fecharia a lista antes.
+              onMouseDown={(e) => {
+                e.preventDefault()
+                choose(i)
+              }}
+              onMouseEnter={() => setActive(i)}
+              className={cn(
+                'flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-zinc-300',
+                i === active && 'bg-white/10 text-zinc-100',
+              )}
+            >
+              <span className={cn('size-2 shrink-0 rounded-full', t.color)} />
+              <span className="flex-1 truncate">{t.name}</span>
+              {value.includes(t.id) && <Check className="size-3.5 text-zinc-400" />}
+            </li>
+          ))}
+          {canCreate && (
+            <li
+              id={`${listId}-${shown.length}`}
+              role="option"
+              aria-selected={false}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                create()
+              }}
+              onMouseEnter={() => setActive(shown.length)}
+              className={cn(
+                'flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-zinc-400',
+                active === shown.length && 'bg-white/10 text-zinc-100',
+              )}
+            >
+              <Plus className="size-3.5 shrink-0" />
+              Criar tag <b className="font-medium text-zinc-100">{q}</b>
+            </li>
+          )}
+        </ul>
       )}
     </div>
   )

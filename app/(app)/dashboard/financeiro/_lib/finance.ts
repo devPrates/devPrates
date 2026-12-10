@@ -400,7 +400,7 @@ export function createLedger(data: FinanceData) {
   }
 
   function incomeOfMonth(month: string) {
-    const due = data.receivables.filter((r) => monthOf(r.dueDate) === month)
+    const due = data.receivables.filter((r) => monthOf(r.dueDate) === month && categoryOf(r.categoryId)?.kind === 'receita')
     const cash = data.cashEntries.filter(
       (c) =>
         c.direction === 'entrada' &&
