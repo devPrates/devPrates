@@ -51,7 +51,8 @@ export function firstInvoiceMonth(date: ISODate, closingDay: number, dueDay: num
 export const parseMonth = (value: string | undefined) =>
   value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : currentMonth()
 
-export const round2 = (n: number) => Math.round(n * 100) / 100
+// O "+ 0" troca -0 por 0: sem ele, saldo zerado apareceria como "-R$ 0,00".
+export const round2 = (n: number) => Math.round(n * 100) / 100 + 0
 
 // Valor de cada parcela; a última absorve o arredondamento. Arredonda para
 // baixo para a última nunca ficar menor que as outras.

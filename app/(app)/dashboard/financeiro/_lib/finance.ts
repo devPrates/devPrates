@@ -63,6 +63,30 @@ export type TaggedEntry = {
   tagIds: string[]
 }
 
+// Fluxo de caixa: dinheiro que entrou ou saiu dos bancos, ou que ainda deve
+// entrar ou sair pelo que está cadastrado.
+export type FlowItem = {
+  id: string
+  date: ISODate
+  description: string
+  categoryId?: string
+  amount: number
+  direction: 'entrada' | 'saida'
+  forecast: boolean
+  // Vencida e não paga: o previsto vai para hoje, e aqui fica o vencimento.
+  lateSince?: ISODate
+}
+
+export type FlowDay = {
+  date: ISODate
+  // Saldo real no fim do dia; só até hoje.
+  actual?: number
+  // Saldo no fim do dia contando o previsto. Antes de hoje, igual ao real.
+  balance: number
+}
+
+export type CashFlow = ReturnType<Ledger['cashFlow']>
+
 type Installment = InvoiceItem & { accountId: string; month: string }
 
 const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((item) => [item.id, item]))
@@ -216,9 +240,8 @@ export function createLedger(data: FinanceData) {
 
   // ---------- Movimentações e saldos ----------
 
-  // O que de fato entrou ou saiu das contas de dinheiro, até hoje.
+  // Tudo que entra ou sai das contas de dinheiro, inclusive com data futura.
   function buildMovements(): Movement[] {
-    const today = todayISO()
     const list: Movement[] = []
 
     for (const c of data.cashEntries)
@@ -311,10 +334,12 @@ export function createLedger(data: FinanceData) {
         })
       }
 
-    return list.filter((mv) => mv.date <= today).sort((a, b) => b.date.localeCompare(a.date))
+    return list.sort((a, b) => b.date.localeCompare(a.date))
   }
 
-  const movements = buildMovements()
+  const allMovements = buildMovements()
+  // O que de fato aconteceu: é o que forma o saldo.
+  const movements = allMovements.filter((mv) => mv.date <= todayISO())
 
   // Saldo até hoje ou, com asOf, até o fim daquele dia (meses anteriores).
   const balanceOf = (accountId: string, asOf?: ISODate) =>
@@ -410,6 +435,81 @@ export function createLedger(data: FinanceData) {
     return round2(sumBy(due, (r) => r.amount) + sumBy(cash, (c) => c.amount))
   }
 
+  // ---------- Fluxo de caixa ----------
+
+  // Do mais antigo ao mais novo. Transferência fica fora: o total dos bancos
+  // não muda. Conta vencida e não paga conta como prevista para hoje.
+  function flowItems(): FlowItem[] {
+    const today = todayISO()
+    const open = (
+      bill: { id: string; description: string; categoryId?: string; amount: number; dueDate: ISODate },
+      direction: FlowItem['direction'],
+    ): FlowItem => ({
+      id: bill.id,
+      date: bill.dueDate < today ? today : bill.dueDate,
+      description: bill.description,
+      categoryId: bill.categoryId,
+      amount: bill.amount,
+      direction,
+      forecast: true,
+      lateSince: bill.dueDate < today ? bill.dueDate : undefined,
+    })
+    return [
+      ...allMovements
+        .filter((mv) => mv.source !== 'transferencia')
+        .map((mv): FlowItem => ({
+          id: mv.id, date: mv.date, description: mv.description, categoryId: mv.categoryId,
+          amount: mv.amount, direction: mv.direction, forecast: mv.date > today,
+        })),
+      ...payableRows().filter((p) => p.status !== 'paga').map((p) => open(p, 'saida')),
+      ...receivableRows().filter((r) => r.status !== 'paga').map((r) => open(r, 'entrada')),
+    ].sort((a, b) => a.date.localeCompare(b.date))
+  }
+
+  function cashFlow(month: string) {
+    const today = todayISO()
+    const all = flowItems()
+    const net = (list: FlowItem[]) => sumBy(list, (i) => (i.direction === 'entrada' ? i.amount : -i.amount))
+    const items = all.filter((i) => monthOf(i.date) === month)
+    const opening = round2(
+      sumBy(moneyAccounts, (a) => a.openingBalance ?? 0) + net(all.filter((i) => monthOf(i.date) < month)),
+    )
+
+    const days: FlowDay[] = []
+    let balance = opening
+    for (let day = 1; day <= Number(dayOfMonth(month, 31).slice(8)); day++) {
+      const date = dayOfMonth(month, day)
+      const ofDay = items.filter((i) => i.date === date)
+      const actual = round2(balance + net(ofDay.filter((i) => !i.forecast)))
+      balance = round2(balance + net(ofDay))
+      days.push({ date, actual: date <= today ? actual : undefined, balance })
+    }
+
+    const totals = (direction: FlowItem['direction']) => {
+      const list = items.filter((i) => i.direction === direction)
+      const byCategory = new Map<string | undefined, { realized: number; forecast: number }>()
+      for (const i of list) {
+        const row = byCategory.get(i.categoryId) ?? { realized: 0, forecast: 0 }
+        const key = i.forecast ? 'forecast' : 'realized'
+        byCategory.set(i.categoryId, { ...row, [key]: round2(row[key] + i.amount) })
+      }
+      return {
+        realized: sumBy(list.filter((i) => !i.forecast), (i) => i.amount),
+        forecast: sumBy(list.filter((i) => i.forecast), (i) => i.amount),
+        total: sumBy(list, (i) => i.amount),
+        byCategory: Array.from(byCategory.entries())
+          .map(([categoryId, v]) => ({ categoryId, ...v, total: round2(v.realized + v.forecast) }))
+          .sort((a, b) => b.total - a.total),
+      }
+    }
+
+    // O dia mais apertado daqui para a frente; mês passado não tem.
+    const ahead = days.filter((d) => d.date >= today)
+    const lowest = ahead.length ? ahead.reduce((min, d) => (d.balance < min.balance ? d : min)) : undefined
+
+    return { month, opening, closing: balance, income: totals('entrada'), outcome: totals('saida'), items, days, lowest }
+  }
+
   // ---------- Tags ----------
 
   function taggedEntries(tagId?: string): TaggedEntry[] {
@@ -474,6 +574,7 @@ export function createLedger(data: FinanceData) {
     totalLoanDebt,
     expensesByCategory,
     incomeOfMonth,
+    cashFlow,
     tagSummary,
   }
 }

@@ -230,7 +230,7 @@ export function Section({
   children: ReactNode
 }) {
   return (
-    <section className="grid content-start gap-3">
+    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
           {title}

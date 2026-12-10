@@ -138,6 +138,77 @@ test('empréstimo antigo: não mexe no saldo e conta as parcelas já pagas', () 
   assert.equal(s.remaining, 400)
 })
 
+// ---------- Fluxo de caixa ----------
+
+const next = addMonths(month, 1)
+
+test('fluxo: saldo inicial + entradas - saídas = saldo final', () => {
+  const f = ledger({
+    cashEntries: [
+      { id: 'e', date: today, description: 'e', categoryId: 'lazer', accountId: 'a', amount: 50, direction: 'entrada', tagIds: [] },
+      { id: 's', date: today, description: 's', categoryId: 'lazer', accountId: 'a', amount: 20, direction: 'saida', tagIds: [] },
+    ],
+    payables: [payable()],
+  })
+  const flow = f.cashFlow(month)
+  assert.equal(flow.opening, 100)
+  assert.equal(flow.income.total, 50)
+  assert.deepEqual([flow.outcome.realized, flow.outcome.forecast], [20, 100])
+  assert.equal(flow.closing, 30)
+  const day = flow.days.find((d) => d.date === today)!
+  assert.equal(day.actual, f.totalBalance())
+  assert.equal(day.balance, 30)
+})
+
+test('fluxo: transferência não entra nos totais', () => {
+  const flow = ledger({ transfers: [{ id: 't', date: today, fromAccountId: 'a', toAccountId: 'b', amount: 40 }] }).cashFlow(month)
+  assert.deepEqual([flow.income.total, flow.outcome.total, flow.closing], [0, 0, 100])
+})
+
+test('fluxo: conta vencida em aberto é prevista para hoje', () => {
+  const due = `${addMonths(month, -2)}-10`
+  const f = ledger({ payables: [payable({ dueDate: due })] })
+  assert.equal(f.cashFlow(addMonths(month, -2)).outcome.total, 0)
+  const [item] = f.cashFlow(month).items
+  assert.deepEqual([item.date, item.lateSince, item.forecast], [today, due, true])
+})
+
+test('fluxo: fatura paga deixa de ser prevista', () => {
+  const over = { purchases: [purchase({ total: 90, installments: 1 })] }
+  assert.deepEqual([ledger(over).cashFlow(month).outcome.forecast, ledger(over).cashFlow(month).outcome.realized], [90, 0])
+  const paid = ledger({
+    ...over,
+    invoicePayments: [{ id: 'x', creditAccountId: 'card', month, paidAt: today, paidFromAccountId: 'a', amount: 90 }],
+  }).cashFlow(month)
+  assert.deepEqual([paid.outcome.forecast, paid.outcome.realized, paid.closing], [0, 90, 10])
+})
+
+test('fluxo: mês futuro começa no fim previsto do anterior e acha o dia mais apertado', () => {
+  const f = ledger({
+    payables: [payable({ dueDate: `${next}-05`, amount: 80 })],
+    receivables: [{ id: 'r', description: 'r', categoryId: 'lazer', amount: 500, dueDate: `${next}-20`, tagIds: [] }],
+  })
+  const flow = f.cashFlow(next)
+  assert.equal(flow.opening, f.cashFlow(month).closing)
+  assert.deepEqual([flow.lowest?.date, flow.lowest?.balance], [`${next}-05`, 20])
+  assert.equal(flow.closing, 520)
+  assert.equal(f.cashFlow(addMonths(month, -1)).lowest, undefined)
+})
+
+test('fluxo: lançamento com data futura é previsto e não mexe no saldo de hoje', () => {
+  const f = ledger({
+    cashEntries: [{ id: 'e', date: `${next}-03`, description: 'e', categoryId: 'lazer', accountId: 'a', amount: 30, direction: 'saida', tagIds: [] }],
+  })
+  assert.equal(f.totalBalance(), 100)
+  assert.equal(f.movements.length, 0)
+  assert.equal(f.cashFlow(next).outcome.forecast, 30)
+})
+
+test('saldo zerado não vira -0', () => {
+  const f = ledger({ payables: [payable({ amount: 100.1, settlement: { date: today, accountId: 'a', amount: 100.001 } })] })
+  assert.ok(Object.is(f.balanceOf('a'), 0))
+})
+
 test('banco vazio não quebra', () => {
   const f = ledger({ accounts: [] })
   assert.equal(f.totalBalance(), 0)
